@@ -110,7 +110,7 @@ for (const n of [8, 9, 10]) {
   await scenario(`units, ${n} outfield`, async p => { present(p, ["p1", ...ORDER.slice(0, n)]); set(p, "#setStyle", "units"); });
 }
 await scenario("second-half keeper, 9 outfield", async p => { present(p, ["p1", "p23", ...ORDER.slice(0, 9)]); set(p, "#gk2Sel", "p23"); });
-await scenario("must-start #13 and #18", async p => {
+await scenario("must-start Добо and Ники", async p => {
   present(p, ["p1", ...ORDER]);
   p.d.querySelector('[data-start="p13"]').click(); p.d.querySelector('[data-start="p18"]').click();
 });

@@ -1,7 +1,7 @@
 # Rotation board
 
 Substitution planner for an amateur 6-a-side football team (5 outfield + 1 keeper, 2 × 25 min).
-Used by the coach on a phone, pitch-side. Real player names are Bulgarian and live only on the coach's phone; the repository is public, so the built-in default squad uses placeholders ("Player 4"). Never commit real names. The interface is in English.
+Used by the coach on a phone, pitch-side. Player names are Bulgarian; the interface is in English.
 
 ## Files
 - `index.html`: the whole app (HTML, CSS and JavaScript in one file). No framework, no build step, no libraries.

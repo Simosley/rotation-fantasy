@@ -13,9 +13,9 @@ Handoff notes for the 6-a-side substitution planner. Read this first in any new 
 
 - Match: 2 × 25 minutes. Formation 2-1-2 (2 DEF, 1 MID, 2 FWD). 1-2-2 and 2-2-1 also supported.
 - Keeper is picked before the match and isn't part of the rotation. Option: a different keeper in the second half.
-- Top players play "a bit more" (priority **More**): #3, #5, #10.
-- #13 (the president) is happy to play less (priority **Less**).
-- #7 is usually a defender.
+- Top players play "a bit more" (priority **More**): Тишо, Ерик, Боби.
+- Добо (the president) is happy to play less (priority **Less**).
+- Цецо is usually a defender.
 - Never change two defenders at the same moment (one defender change per switch). Half-time is exempt.
 - At most 2 changes at once by default; Auto allows 3 when there are 5+ reserves, to avoid changes every 3 minutes.
 - Bench waits about 10 minutes at most (Less players may wait one shift longer).
@@ -25,23 +25,21 @@ Handoff notes for the 6-a-side substitution planner. Read this first in any new 
 
 ## Squad (default)
 
-The repository is public, so the built-in default squad uses placeholder names. The coach enters the real names once in the Squad tab; they stay only on the phone.
-
 | # | Name | Main | Also plays | Priority |
 |---|---|---|---|---|
-| 1 | Keeper 1 | GK | | |
-| 23 | Keeper 2 | GK | | |
-| 4 | Player 4 | DEF | | Normal |
-| 5 | Player 5 | DEF | MID | More |
-| 13 | Player 13 | DEF | | Less |
-| 17 | Player 17 | DEF | | Normal |
-| 3 | Player 3 | MID | FWD | More |
-| 7 | Player 7 | DEF | MID | Normal |
-| 10 | Player 10 | MID | FWD | More |
-| 8 | Player 8 | FWD | MID | Normal |
-| 18 | Player 18 | FWD | | Normal |
-| 69 | Player 69 | FWD | | Normal |
-| 72 | Player 72 | FWD | | Normal |
+| 1 | Жорката | GK | | |
+| 23 | Веско | GK | | |
+| 4 | Папукчиев | DEF | | Normal |
+| 5 | Ерик | DEF | MID | More |
+| 13 | Добо | DEF | | Less |
+| 17 | Симеон | DEF | | Normal |
+| 3 | Тишо | MID | FWD | More |
+| 7 | Цецо | DEF | MID | Normal |
+| 10 | Боби | MID | FWD | More |
+| 8 | Ясен | FWD | MID | Normal |
+| 18 | Ники | FWD | | Normal |
+| 69 | Динко | FWD | | Normal |
+| 72 | Алекс | FWD | | Normal |
 
 ## Best settings (what Auto picks)
 
