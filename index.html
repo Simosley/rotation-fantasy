@@ -4,15 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>6-a-side rotation board</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#EDF1EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1610" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Rotation">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
+/* Fonts are stored with the app (Latin + Cyrillic), so it works offline. Licence: fonts/OFL.txt */
+@font-face{font-family:"Onest";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/onest-cyrillic.woff2) format("woff2");unicode-range:U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116}
+@font-face{font-family:"Onest";font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/onest-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:"Unbounded";font-style:normal;font-weight:500 700;font-display:swap;src:url(fonts/unbounded-cyrillic.woff2) format("woff2");unicode-range:U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116}
+@font-face{font-family:"Unbounded";font-style:normal;font-weight:500 700;font-display:swap;src:url(fonts/unbounded-latin.woff2) format("woff2");unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 :root{
   --bg:#EDF1EA; --surface:#FFFFFF; --surface-2:#F5F8F3; --ink:#11231A; --muted:#58695E; --line:#D5DED3;
   --brand:#0E8A43; --brand-ink:#FFFFFF; --brand-soft:#DDF0E3;
   --grass:#1E7A44; --grass-2:#23874C; --chalk:rgba(255,255,255,.7);
   --star:#F2C200; --gk:#1B1F1D; --danger:#B3392D; --chip-off:#E2E8DF;
+  --star-light:#FFE27A; --on-star:#11231A; --on-star-muted:#3a3a1a;
   --display:"Unbounded", "Arial Black", system-ui, sans-serif;
   --body:"Onest", "Segoe UI", Roboto, system-ui, sans-serif;
   color-scheme: light;
@@ -26,6 +38,7 @@
     --brand:#23A55B; --brand-ink:#FFFFFF; --brand-soft:#173A26;
     --grass:#175F38; --grass-2:#1B6A3F; --chalk:rgba(255,255,255,.55);
     --gk:#0A0D0B; --danger:#E0685B; --chip-off:#1A2D22;
+    --star-light:#FFE27A; --on-star:#11231A; --on-star-muted:#3a3a1a;
     color-scheme: dark;
   }
 }
@@ -34,25 +47,27 @@
   --brand:#23A55B; --brand-ink:#FFFFFF; --brand-soft:#173A26;
   --grass:#175F38; --grass-2:#1B6A3F; --chalk:rgba(255,255,255,.55);
   --gk:#0A0D0B; --danger:#E0685B; --chip-off:#1A2D22;
+  --star-light:#FFE27A; --on-star:#11231A; --on-star-muted:#3a3a1a;
   color-scheme: dark;
 }
 *,*::before,*::after{box-sizing:border-box}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);overscroll-behavior-y:contain}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.chip,select{touch-action:manipulation}
 button{cursor:pointer}
 :focus-visible{outline:2.5px solid var(--star);outline-offset:2px;border-radius:6px}
-.wrap{max-width:1040px;margin:0 auto;padding:0 16px 48px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px 48px;padding-left:max(16px, env(safe-area-inset-left));padding-right:max(16px, env(safe-area-inset-right))}
 
 /* Header */
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:10;background:var(--bg);border-bottom:1px solid var(--line)}
-.top-in{max-width:1040px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top-in{max-width:1040px;margin:0 auto;padding:12px 16px;padding-left:max(16px, env(safe-area-inset-left));padding-right:max(16px, env(safe-area-inset-right));display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .crest{width:42px;height:42px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:18px;box-shadow:inset 0 0 0 3px var(--star)}
 .brand{display:flex;align-items:center;gap:12px;flex:1;min-width:200px}
 h1{font-family:var(--display);font-weight:700;font-size:19px;margin:0;letter-spacing:-.01em}
 .sub{margin:0;color:var(--muted);font-size:14px}
-.tabs{display:flex;background:var(--chip-off);padding:4px;border-radius:12px}
-.tabs button{border:0;background:transparent;padding:8px 18px;border-radius:9px;font-weight:600;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;background:var(--chip-off);padding:4px;border-radius:12px}
+.tabs button{border:0;background:transparent;padding:8px 18px;min-height:44px;min-width:44px;border-radius:9px;font-weight:600;color:var(--muted)}
 .tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 
 /* Panels */
@@ -62,23 +77,24 @@ h3{font-family:var(--display);font-weight:500;font-size:15px;margin:28px 0 12px}
 .row-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .hint{color:var(--muted);font-size:14px;margin:4px 0 0}
 .link-btns{display:flex;gap:6px}
-.ghost{border:1px solid var(--line);background:transparent;border-radius:9px;padding:6px 12px;font-size:14px;font-weight:500}
+.ghost{border:1px solid var(--line);background:transparent;border-radius:9px;padding:6px 12px;min-height:44px;min-width:44px;font-size:14px;font-weight:500}
 .ghost:hover{background:var(--surface-2)}
 
 /* Attendance */
 .group{margin-top:12px}
 .group-name{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--surface-2);border-radius:999px;padding:5px 14px 5px 5px;font-weight:500;color:var(--muted);transition:background .15s,border-color .15s,color .15s}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--surface-2);border-radius:999px;padding:5px 14px 5px 7px;min-height:44px;font-weight:500;color:var(--muted);transition:background .15s,border-color .15s,color .15s}
 .chip .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--chip-off);color:var(--muted)}
 .chip[aria-pressed="true"]{border-color:var(--brand);background:var(--brand-soft);color:var(--ink)}
 .chip[aria-pressed="true"] .n{background:var(--brand);color:var(--brand-ink)}
 .chip.star .n{box-shadow:0 0 0 2px var(--star)}
 .gk-other{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
-select,input[type=number],input[type=text]{background:var(--surface-2);border:1.5px solid var(--line);border-radius:9px;padding:7px 10px;min-height:38px}
+select,input[type=number],input[type=text]{background:var(--surface-2);border:1.5px solid var(--line);border-radius:9px;padding:7px 10px}
+select,input[type=number],input[type=text],textarea{font-size:16px;min-height:44px}
 
 /* Settings */
-details.panel summary{cursor:pointer;font-family:var(--display);font-weight:500;font-size:17px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.panel summary{cursor:pointer;font-family:var(--display);font-weight:500;font-size:17px;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:44px}
 details.panel summary::-webkit-details-marker{display:none}
 details.panel summary::after{content:"+";font-size:22px;color:var(--muted);font-family:var(--body)}
 details[open].panel summary::after{content:"–"}
@@ -101,7 +117,8 @@ details[open].panel summary::after{content:"–"}
 .res-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .res-head h2{font-size:22px;font-weight:700}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
-.btn{border:1.5px solid var(--brand);background:var(--surface);color:var(--ink);border-radius:11px;padding:9px 16px;font-weight:600}
+.btn{border:1.5px solid var(--brand);background:var(--surface);color:var(--ink);border-radius:11px;padding:9px 16px;min-height:44px;min-width:44px;font-weight:600}
+.btn:disabled,.cta:disabled{opacity:.6;cursor:progress}
 .btn.solid{background:var(--brand);color:var(--brand-ink)}
 .tag{display:inline-block;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:4px}
 .summary{margin:10px 0 0;color:var(--muted);max-width:70ch}
@@ -125,7 +142,7 @@ details[open].panel summary::after{content:"–"}
 .dot.star{box-shadow:0 0 0 2.5px var(--star),0 2px 4px rgba(0,0,0,.3)}
 .dot.gk{background:var(--gk);color:#fff}
 .dot .in{position:absolute;top:-5px;right:-7px;background:var(--star);color:#11231A;font-size:9px;font-weight:700;padding:1px 4px;border-radius:6px;line-height:1.3}
-.nm{max-width:100%;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm{max-width:100%;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.1;text-align:center;overflow-wrap:anywhere}
 @media (max-width:420px){.dot{width:26px;height:26px;font-size:11px}.nm{font-size:11px}}
 .changes{font-size:13px;line-height:1.35;padding:0 2px;min-height:2.7em}
 .changes .on{color:var(--brand);font-weight:600}
@@ -168,13 +185,13 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 .prow .name{width:100%;font-weight:600}
 .prow .alt{grid-column:1 / -1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{border:0;background:transparent;padding:6px 11px;font-size:13px;font-weight:600;color:var(--muted)}
+.seg button{border:0;background:transparent;padding:6px 11px;min-height:44px;min-width:44px;font-size:13px;font-weight:600;color:var(--muted)}
 .seg button+button{border-left:1.5px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink)}
 .seg.pr button[data-v="more"][aria-pressed="true"]{background:var(--star);color:#11231A}
-.tog{border:1.5px solid var(--line);background:transparent;border-radius:8px;padding:4px 10px;font-size:13px;font-weight:600;color:var(--muted)}
+.tog{border:1.5px solid var(--line);background:transparent;border-radius:8px;padding:4px 10px;min-height:44px;min-width:44px;font-size:13px;font-weight:600;color:var(--muted)}
 .tog[aria-pressed="true"]{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
-.del{border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;width:36px;height:36px;border-radius:9px}
+.del{border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;width:44px;height:44px;flex:none;border-radius:9px}
 .del:hover{color:var(--danger);background:var(--chip-off)}
 .spacer{flex:1}
 @media (max-width:600px){
@@ -190,15 +207,24 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 .lv-clockbar{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;flex-wrap:wrap;margin-top:16px}
 .lv-clock{font-family:var(--display);font-weight:700;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}
 .lv-half{color:var(--muted);font-size:14px;margin-top:6px}
-.lv-ctrl{display:flex;gap:8px;align-items:center}
+.lv-ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .lv-adj{min-height:44px;min-width:48px;font-weight:600}
 .lv-go{border:0;border-radius:12px;background:var(--brand);color:var(--brand-ink);font-family:var(--display);font-weight:700;font-size:16px;padding:12px 18px;min-width:128px;min-height:48px}
 .lv-go.pause{background:var(--ink);color:var(--bg)}
 .lv-go:disabled{opacity:.5}
 .lv-next{margin-top:12px;border-radius:16px;padding:14px 16px;background:var(--brand-soft);border:2px solid transparent}
 .lv-next.soon{border-color:var(--star)}
-.lv-next.now{background:var(--star);color:#11231A}
-.lv-next.now .muted{color:#3a3a1a}
+.lv-next.now{background:var(--star);color:var(--on-star)}
+.lv-next.now .muted{color:var(--on-star-muted)}
+.lv-next.flash{animation:flash 1s ease-in-out infinite}
+@keyframes flash{50%{background:var(--star-light)}}
+.lv-done{display:block;width:100%;min-height:52px;margin-top:12px;font-size:18px;border:0;border-radius:12px;background:var(--on-star);color:#fff;font-family:var(--display);font-weight:700}
+.lv-after{margin-top:10px;font-size:14px;font-weight:500;color:var(--on-star-muted);font-variant-numeric:tabular-nums}
+.lv-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.lv-screen{flex:1 1 180px;font-size:14px;color:var(--muted)}
+.lv-screen.ok{color:var(--brand);font-weight:600}
+.lv-screen.warn{color:var(--danger);font-weight:600}
+#lvSound[aria-pressed="false"]{color:var(--danger);border-color:var(--danger)}
 .lv-next .t{font-family:var(--display);font-weight:700;font-size:17px}
 .lv-next .muted{color:var(--muted);font-weight:500}
 .lv-next .sw{font-size:17px;font-weight:600;margin-top:6px;line-height:1.4}
@@ -220,8 +246,46 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 .ask p{margin:0 0 16px;font-size:17px;line-height:1.4}
 .ask-btns{display:flex;gap:10px}
 .ask-btns .btn{flex:1;min-height:48px;font-size:16px}
-.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast{z-index:70;position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
+/* Banner under the header (all tabs): change due, half-time, update ready, clock */
+.banner{max-width:1040px;margin:0 auto;padding:0 16px 8px;padding-left:max(16px, env(safe-area-inset-left));padding-right:max(16px, env(safe-area-inset-right))}
+.banner-btn{display:block;width:100%;min-height:44px;border:0;border-radius:12px;padding:10px 14px;font-weight:600;font-size:16px;text-align:center;background:var(--brand-soft);color:var(--ink)}
+.banner.now .banner-btn{background:var(--star);color:var(--on-star);animation:flash 1s ease-in-out infinite}
+.banner.ht .banner-btn{background:var(--star);color:var(--on-star)}
+.banner.update .banner-btn{background:var(--brand);color:var(--brand-ink)}
+.banner.clock .banner-btn{background:var(--chip-off);color:var(--ink);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion: reduce){.lv-next.flash,.banner.now .banner-btn{animation:none}}
+
+/* Install hint */
+.install{display:flex;align-items:flex-start;gap:6px;margin-top:16px;padding:8px 4px 8px 14px;border-radius:14px;border:1.5px dashed var(--brand);background:var(--surface);font-size:14px}
+.install p{margin:0;flex:1;align-self:center;padding:4px 0}
+.install .btn{margin:6px 0 0 4px;padding:6px 14px}
+
+/* Sound setting row */
+.set-btn{display:flex;align-items:flex-end}
+.set-btn .ghost{width:100%}
+
+/* Text box (copy by hand / restore) and dialogs */
+#askBack{z-index:60}
+.tb-back{align-items:center}
+.tb-back .ask h3{margin:0 0 8px}
+.tb-back .ask p{font-size:15px;margin:0 0 10px}
+.tb-back textarea{display:block;width:100%;min-height:120px;max-height:45vh;background:var(--surface-2);border:1.5px solid var(--line);border-radius:9px;padding:8px 10px;resize:vertical;overflow-wrap:anywhere}
+.ask .tb-note{min-height:1.4em;font-size:14px;margin:8px 0 12px;color:var(--muted)}
+.ask .tb-note.ok{color:var(--brand);font-weight:600}
+.ask .tb-note.bad{color:var(--danger);font-weight:600}
+
+/* Phones: smaller header, so the clock and lineups get the space */
+@media (max-width:420px){
+  .crest{width:32px;height:32px;font-size:15px}
+  h1{font-size:16px}
+  .sub{font-size:12px}
+  .top-in{padding:8px 12px;padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right));gap:8px}
+  .wrap,.banner{padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right))}
+  .tabs{width:100%}
+  .tabs button{flex:1 1 auto}
+}
 [hidden]{display:none !important}
 </style>
 </head>
@@ -241,11 +305,13 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
       <button role="tab" data-tab="live" aria-selected="false" id="liveTab">Live</button>
     </nav>
   </div>
+  <div id="banner" class="banner" hidden></div>
 </header>
 
 <main class="wrap">
   <!-- MATCH -->
   <div id="tab-match">
+    <div class="install" id="installHint" hidden></div>
     <section class="panel">
       <div class="row-head">
         <div>
@@ -323,9 +389,18 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
             <option value="1-2-2">1-2-2</option>
           </select>
         </label>
+        <label>Sound alerts
+          <select id="setSound">
+            <option value="1">On</option>
+            <option value="0">Off</option>
+          </select>
+        </label>
+        <div class="set-btn"><button class="ghost" id="testSound" type="button">Test sound</button></div>
       </div>
+      <p class="shift-preview sound-hint" id="soundHint" hidden></p>
       <p class="shift-preview" id="shiftPreview"></p>
       <p class="shift-preview"><b>Flexible</b> finds the fairest plan. <b>Units, fixed order</b> splits players into a defence group and an attack group; in each group, whoever has been on longest comes off and whoever has waited longest comes on, so the pattern is easy to follow.</p>
+      <p class="shift-preview" id="appVersion"></p>
     </details>
 
     <div class="plan" id="plan"></div>
@@ -346,6 +421,11 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
         <span class="spacer"></span>
         <button class="ghost" id="resetSquad">Reset to original squad</button>
       </div>
+      <div class="squad-foot">
+        <button class="ghost" id="backup">Back up squad</button>
+        <button class="ghost" id="restore">Restore from backup</button>
+      </div>
+      <p class="legend">A backup is one line of text with the squad and match settings. Keep it in a chat or your notes, and restore it on another phone or in the home-screen app.</p>
     </section>
   </div>
   <!-- LIVE -->
@@ -360,6 +440,13 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
         </div>
       </div>
       <div class="lv-next" id="lvNext" aria-live="polite"></div>
+      <!-- under the card, so "Change now" and Done stay on screen on small phones -->
+      <div class="lv-status" id="lvStatus">
+        <button class="ghost" id="lvSound" type="button" aria-pressed="true">Sound on</button>
+        <button class="ghost" id="lvTestSound" type="button">Test sound</button>
+        <span class="lv-screen" id="lvScreen"></span>
+        <span class="lv-screen sound-hint" id="lvSoundHint" hidden></span>
+      </div>
       <div class="lv-grid">
         <div class="lv-pitch-wrap"><div class="pitch" id="lvPitch"></div></div>
         <div><h3 class="lv-h">Bench</h3><ul class="lv-bench" id="lvBench"></ul></div>
@@ -379,6 +466,15 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 </main>
 
 <div class="toast" id="toast" role="status"></div>
+<div class="ask-back tb-back" id="textBox" hidden>
+  <div class="ask" role="dialog" aria-modal="true" aria-labelledby="tbTitle">
+    <h3 id="tbTitle"></h3>
+    <p id="tbMsg"></p>
+    <textarea id="tbText" rows="5" spellcheck="false" autocomplete="off" aria-labelledby="tbMsg"></textarea>
+    <p class="tb-note" id="tbNote" aria-live="polite"></p>
+    <div class="ask-btns"><button class="btn" id="tbCancel">Cancel</button><button class="btn solid" id="tbOk">Restore</button></div>
+  </div>
+</div>
 <div class="ask-back" id="askBack" hidden>
   <div class="ask" role="alertdialog" aria-modal="true" aria-labelledby="askMsg">
     <p id="askMsg"></p>
@@ -391,6 +487,7 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 "use strict";
 
 /* ---------- Data ---------- */
+const APP_VERSION = "2026.12.1";          // shown in Match settings; bump on every release
 const POS = ["GK","DEF","MID","FWD"];
 const POS_NAME = {GK:"Goalkeepers",DEF:"Defenders",MID:"Midfielders",FWD:"Forwards"};
 const POS_SHORT = {GK:"GK",DEF:"DEF",MID:"MID",FWD:"FWD"};
@@ -425,18 +522,22 @@ let state = load() || {
   squad: clone(DEFAULT_SQUAD),
   present: Object.fromEntries(DEFAULT_SQUAD.map(p=>[p.id,true])),
   gk: "p1",
-  settings: {half:25, every:8, formation:"2-1-2", mode:"auto", maxSw:"auto", style:"flex", diffHalf:true},
+  settings: {half:25, every:8, formation:"2-1-2", mode:"auto", maxSw:"auto", style:"flex", diffHalf:true, sound:true},
   gk2: null,
   result: null,
   stale: false,
-  starters: []
+  starters: [],
+  ui: {installDismissed:false}
 };
 if(!Array.isArray(state.starters)) state.starters = [];
 if(!state.settings.mode) state.settings.mode = "auto";
-if(!state.settings.maxSw || state.settings.maxSw === 2) state.settings.maxSw = "auto";
+if(!state.settings.maxSw) state.settings.maxSw = "auto";       // only a missing value: "2 players" is a real choice
 if(!state.settings.style) state.settings.style = "flex";
 if(state.settings.diffHalf === undefined) state.settings.diffHalf = true;
 if(state.gk2 === undefined) state.gk2 = null;
+if(state.settings.sound === undefined) state.settings.sound = true;
+if(!state.ui) state.ui = {installDismissed:false};
+if(state.live) state.live = Object.assign(liveDefaults(), state.live);
 
 function load(){
   try{ const raw = localStorage.getItem(KEY); if(!raw) return null;
@@ -450,6 +551,15 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 const byId = id => state.squad.find(p=>p.id===id);
 const canGK = p => p.pos==="GK" || p.alt.includes("GK");
 const canOutfield = p => p.pos!=="GK" || p.alt.some(a=>a!=="GK");
+
+/* ---------- Platform helpers (every optional API is guarded: jsdom, old and in-app browsers) ---------- */
+const ua = () => navigator.userAgent || "";
+const isIOS = () => /iPhone|iPad|iPod/.test(ua()) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroidChrome = () => /Android/.test(ua()) && /Chrome\//.test(ua()) && !/SamsungBrowser|EdgA|OPR|Firefox|FxiOS/.test(ua());
+const mq = q => { try{ return !!(window.matchMedia && window.matchMedia(q).matches); }catch(e){ return false; } };
+const isStandalone = () => mq("(display-mode: standalone)") || navigator.standalone === true;
+const currentTab = () => ["match","squad","live"].find(t => !$("#tab-"+t).hidden) || "match";
+const hasWebAudio = () => !!(window.AudioContext || window.webkitAudioContext);
 
 /* ---------- Shifts ---------- */
 function buildShifts(st){
@@ -809,12 +919,16 @@ function rotationPool(){
 const snap = p => p ? ({id:p.id, num:p.num, name:p.name, pr:p.pr, pos:p.pos}) : null;
 const gkFor = (r, half) => (half===1 && r.gk2) ? r.gk2 : r.gk;
 
+function poolError(){
+  const K = (FORMATIONS[state.settings.formation] || FORMATIONS["2-1-2"]).length, n = rotationPool().length;
+  return n < K ? `You need at least ${K} outfield players besides the keeper${state.gk2?"s":""}. Right now you have ${n}.` : "";
+}
 function generate(){
   const st = state.settings;
   const slots = FORMATIONS[st.formation] || FORMATIONS["2-1-2"];
   const K = slots.length;
   const pool = rotationPool();
-  if(pool.length < K) return {error:`You need at least ${K} outfield players besides the keeper${state.gk2?"s":""}. Right now you have ${pool.length}.`};
+  const err = poolError(); if(err) return {error: err};
   const plan = planFor(st, pool.length);
   const shifts = buildShifts({half:st.half, every:plan.L});
   const matchLen = shifts.reduce((a,x)=>a+x.len,0);
@@ -919,6 +1033,8 @@ function renderSettings(){
   $("#setHalf").value = st.half; $("#setEvery").value = st.every; $("#setForm").value = st.formation;
   $("#setMode").value = st.mode; $("#setMaxSw").value = String(st.maxSw||"auto");
   $("#setStyle").value = st.style||"flex"; $("#setDiff").value = st.diffHalf===false ? "0" : "1"; $("#everyWrap").hidden = st.mode !== "fixed";
+  $("#setSound").value = st.sound === false ? "0" : "1";
+  $("#appVersion").textContent = `Version ${APP_VERSION}`;
   const pl = currentPlan();
   const sh = buildShifts({half:st.half, every:pl.L}).filter(s=>s.half===0).map(s=>s.len+"'");
   $("#shiftPreview").textContent = `Each half is split into ${sh.length} shifts: ${sh.join(" + ")}. That's ${sh.length*2} lineups per match.`;
@@ -949,8 +1065,9 @@ function renderResults(animate){
   r.players.forEach(p=>{ let w=0, mx=0; r.shifts.forEach(sh=>{ if(sh.on.some(o=>o.id===p.id)) w=0; else { w+=sh.len; mx=Math.max(mx,w); } });
     if(p.pr==="less") maxWaitLess = Math.max(maxWaitLess, mx); else maxWait = Math.max(maxWait, mx); });
   const lessWait = maxWaitLess > maxWait ? ` (players marked Less: up to ${maxWaitLess}')` : "";
-  const chg = r.shifts.slice(1).map((sh,i)=>({ht: sh.half!==r.shifts[i].half, n: (()=>{ const prev=new Set(r.shifts[i].on.map(o=>o.id)); return sh.on.filter(o=>!prev.has(o.id)).length; })()}))
-    .filter(x=>!x.ht).map(x=>x.n);
+  // players changed per switch, not counting half-time (a first-minute re-plan counts as two switches)
+  const chg = [];
+  r.shifts.forEach((sh,i)=>{ if(i > 0) [madeDiff(r, i), diffShift(r, i)].forEach(d=>{ if(d && !d.ht) chg.push(d.pairs.length); }); });
   const cmin = Math.min(...chg), cmax = Math.max(...chg);
   const chText = !chg.length || cmax===0 ? "no changes needed" : cmin===cmax ? `${cmin} ${cmin===1?"change":"changes"} at every switch` : `${cmin}–${cmax} changes per switch`;
   const fullP = r.players.filter(p=>p.outAt===undefined && p.inAt===undefined);
@@ -961,7 +1078,9 @@ function renderResults(animate){
 
   let delay = 0;
   const shiftCard = (sh, idx) => {
-    const prev = idx>0 ? new Set(r.shifts[idx-1].on.map(o=>o.id)) : null;
+    // IN marks everyone who came on at this switch (the planned change and any replacement)
+    const before = idx>0 ? r.shifts[idx-1].on : sh.prevOn;
+    const prev = before ? new Set(before.map(o=>o.id)) : null;
     const cur = new Set(sh.on.map(o=>o.id));
     // position tokens by row
     const rows = {};
@@ -974,16 +1093,19 @@ function renderResults(animate){
     const gkNow = gkFor(r, sh.half), gkPrev = idx>0 ? gkFor(r, r.shifts[idx-1].half) : gkNow;
     if(gkNow) toks += tokenHTML(gkNow, 50, ROW_Y.GK, gkPrev && gkPrev.id!==gkNow.id, true, animate ? (delay+=22) : 0);
 
+    const evs = (r.events||[]).filter(e=>e.at===sh.start).map(e=>`<span class="lbl">${esc(e.text)}</span><br>`).join("");
+    const lines = d => d.pairs.map(pr=>`<span class="on">⬆ ${esc(P[pr.inn.id].name)}</span> <span class="off">for ⬇ ${pr.out ? esc(P[pr.out.id].name) : "?"}</span>`)
+      .concat(d.moves.map(m=>`<span class="off">↔ ${esc(P[m.id].name)} to ${m.to}</span>`)).join("<br>");
+    const orNone = d => d.pairs.length ? lines(d) : `<span class="off">No changes</span>`;
     let changes;
-    if(!prev) changes = `<span class="lbl">Starting five</span>`;
+    if(idx === 0) changes = `<span class="lbl">Starting five</span>` + (evs ? "<br>" + evs : "") + (sh.prevOn ? orNone(diffShift(r, 0)) : "");
     else {
-      const d = diffShift(r, idx);
+      const d = diffShift(r, idx), made = madeDiff(r, idx);
       const gkNote = (gkNow && gkPrev && gkNow.id!==gkPrev.id) ? `<span class="on">🧤 ${esc(gkNow.name)} in goal</span><br>` : "";
-      const evs = (r.events||[]).filter(e=>e.at===sh.start).map(e=>`<span class="lbl">${esc(e.text)}</span><br>`).join("");
-      const when = (d.ht ? `<span class="lbl">Half-time.</span><br>` : "") + evs + gkNote;
-      const lines = d.pairs.map(pr=>`<span class="on">⬆ ${esc(P[pr.inn.id].name)}</span> <span class="off">for ⬇ ${pr.out ? esc(P[pr.out.id].name) : "?"}</span>`)
-        .concat(d.moves.map(m=>`<span class="off">↔ ${esc(P[m.id].name)} to ${m.to}</span>`));
-      changes = when + (d.pairs.length ? lines.join("<br>") : `<span class="off">No changes</span>`);
+      const ht = (made ? made.ht : d.ht) ? `<span class="lbl">Half-time.</span><br>` : "";
+      // re-planned in its first minute: the planned change (already made), what happened, then the replacement
+      changes = made ? ht + gkNote + (made.pairs.length ? lines(made) + "<br>" : "") + evs + orNone(d)
+                     : ht + evs + gkNote + orNone(d);
     }
     return `<article class="shift">
       <div class="shift-time"><b>${sh.start}'–${sh.end}'</b><span>${sh.len} min</span></div>
@@ -1016,7 +1138,7 @@ function renderResults(animate){
 
   box.innerHTML = `
     <div class="res-head"><h2>Lineups</h2>
-      <div class="actions"><button class="btn" id="shuffle">Shuffle again</button><button class="btn" id="copy">Copy for group chat</button><button class="btn solid" id="goLive">▶ Live match</button></div>
+      <div class="actions"><button class="btn" id="shuffle">Shuffle again</button><button class="btn" id="copy">Copy for group chat</button>${navigator.share ? `<button class="btn" id="share">Share</button>` : ""}<button class="btn solid" id="goLive">▶ Live match</button></div>
     </div>
     <p class="summary">${summary} Yellow rings mark the players who play a bit more. D, M and F in the table are the position for that shift.</p>
     ${state.stale ? `<div class="stale">Players or settings changed since these lineups were made. Tap <b>Make lineups</b> to update them.</div>` : ""}
@@ -1025,15 +1147,16 @@ function renderResults(animate){
     <div class="grid-wrap"><table class="rot"><thead>${head}</thead><tbody>${gkRow}${body}</tbody></table></div>`;
   $("#shuffle").onclick = runGenerate;
   $("#copy").onclick = copyText;
-  $("#goLive").onclick = openLive;
+  if($("#share")) $("#share").onclick = sharePlan;
+  $("#goLive").onclick = ()=> goTab("live");
+  if(busy) setBusy(true);
 }
 
 // is a player part of the squad during this shift? (late arrivals and players who left)
 const availAt = (p, sh) => !(p.outAt !== undefined && sh.start >= p.outAt) && !(p.inAt !== undefined && sh.end <= p.inAt);
 
-// what happens at the switch into shift idx: who replaces whom, and who changes position
-function diffShift(r, idx){
-  const prevOn = r.shifts[idx-1].on, curOn = r.shifts[idx].on;
+// who replaces whom, and who changes position, going from one five to another
+function diffOn(prevOn, curOn){
   const prevIds = new Set(prevOn.map(o=>o.id)), curIds = new Set(curOn.map(o=>o.id));
   const ins = curOn.filter(o=>!prevIds.has(o.id));
   const outs = prevOn.filter(o=>!curIds.has(o.id));
@@ -1041,11 +1164,25 @@ function diffShift(r, idx){
   ins.forEach(i=>{ const k = left.findIndex(o=>o.slot===i.slot); pairs.push({inn:i, out: k>=0 ? left.splice(k,1)[0] : null}); });
   pairs.forEach(pr=>{ if(!pr.out && left.length) pr.out = left.shift(); });
   const moves = curOn.filter(o=>prevIds.has(o.id)).map(o=>({id:o.id, from: prevOn.find(x=>x.id===o.id).slot, to:o.slot})).filter(m=>m.from!==m.to);
-  return {pairs, moves, ht: r.shifts[idx].half !== r.shifts[idx-1].half};
+  return {pairs, moves};
+}
+/* A shift can carry prevOn: the five really on the pitch when it was planned again in its first minute
+   (an injury after its change was made). Its change then starts from prevOn, not from the previous shift. */
+// the five on the pitch just before shift idx (null before kick-off)
+const onBefore = (r, idx) => r.shifts[idx].prevOn || (idx > 0 ? r.shifts[idx-1].on : null);
+// the change to make at the start of shift idx
+function diffShift(r, idx){
+  const sh = r.shifts[idx];
+  return {...diffOn(onBefore(r, idx), sh.on), ht: !sh.prevOn && idx > 0 && sh.half !== r.shifts[idx-1].half};
+}
+// with prevOn: the planned change at the start of shift idx that had already been made (null otherwise)
+function madeDiff(r, idx){
+  const sh = r.shifts[idx];
+  if(!sh.prevOn || idx <= 0) return null;
+  return {...diffOn(r.shifts[idx-1].on, sh.prevOn), ht: sh.half !== r.shifts[idx-1].half};
 }
 
-function copyText(){
-  const r = state.result; if(!r) return;
+function planText(r){
   const P = Object.fromEntries(r.players.map(p=>[p.id,p]));
   const slots = FORMATIONS[r.formation];
   const lines = [`⚽ Lineups (2×${r.settings.half}', ${r.formation})`];
@@ -1061,55 +1198,146 @@ function copyText(){
     const onIds = new Set(sh.on.map(o=>o.id));
     const bench = r.players.filter(p=>!onIds.has(p.id) && availAt(p, sh)).map(p=>p.name);
     lines.push("", `⏱ ${sh.start}'–${sh.end}'`);
-    (r.events||[]).filter(e=>e.at===sh.start).forEach(e=>lines.push(`⚠️ ${e.text}`));
+    const evs = (r.events||[]).filter(e=>e.at===sh.start).map(e=>`⚠️ ${e.text}`);
+    const pushDiff = (d, quiet) => {
+      if(d.pairs.length) d.pairs.forEach(pr=> lines.push(`🔄 ${pr.inn.slot}: ⬆️ ${P[pr.inn.id].name} on, ⬇️ ${pr.out ? P[pr.out.id].name : "?"} off`));
+      else if(!quiet) lines.push("🔄 No changes");
+      d.moves.forEach(m=> lines.push(`↔️ ${P[m.id].name} moves ${m.from} → ${m.to}`));
+    };
+    if(!sh.prevOn) lines.push(...evs);
     if(r.gk2 && idx>0 && sh.half===1 && r.shifts[idx-1].half===0) lines.push(`🧤 ${r.gk2.name} goes in goal`);
     lines.push("🟢 " + order.map(s=>bySlot[s] ? `${s}: ${bySlot[s].join(", ")}` : "").filter(Boolean).join(" | "));
-    if(idx>0){
-      const d = diffShift(r, idx);
-      if(d.pairs.length){
-        d.pairs.forEach(pr=> lines.push(`🔄 ${pr.inn.slot}: ⬆️ ${P[pr.inn.id].name} on, ⬇️ ${pr.out ? P[pr.out.id].name : "?"} off`));
-      } else lines.push("🔄 No changes");
-      d.moves.forEach(m=> lines.push(`↔️ ${P[m.id].name} moves ${m.from} → ${m.to}`));
-    }
+    // re-planned in its first minute: the planned change (already made), what happened, then the replacement
+    const made = madeDiff(r, idx);
+    if(made) pushDiff(made, true);
+    if(sh.prevOn) lines.push(...evs);
+    if(idx>0 || sh.prevOn) pushDiff(diffShift(r, idx));
     lines.push("🪑 Bench: " + (bench.length ? bench.join(", ") : "nobody"));
   });
   lines.push("", "📊 Minutes: " + r.players.slice().sort((a,b)=>b.mins-a.mins).map(p=>`${p.name} ${p.mins}'`).join(", "));
-  const text = lines.join("\n");
-  const done = () => toast("Copied. Paste it in the group chat.");
+  return lines.join("\n");
+}
+
+/* Copy text: clipboard, then the old execCommand way; say "Copied" only if it really worked,
+   otherwise show the text in a box to copy by hand. */
+function copyOut(text, okMsg){
+  const done = () => toast(okMsg);
   const fallback = () => {
-    const ta = document.createElement("textarea"); ta.value = text; ta.style.position="fixed"; ta.style.opacity="0";
-    document.body.appendChild(ta); ta.select();
-    try{ document.execCommand("copy"); done(); }catch(e){ toast("Couldn't copy. Select the text manually."); }
-    ta.remove();
+    let ok = false;
+    try{
+      const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", "");
+      ta.style.position = "fixed"; ta.style.top = "0"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      ok = !!(document.execCommand && document.execCommand("copy"));
+      ta.remove();
+    }catch(e){ ok = false; }
+    if(ok) done(); else manualCopy(text);
   };
-  try{ navigator.clipboard.writeText(text).then(done, fallback); }catch(e){ fallback(); }
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }catch(e){ fallback(); }
+}
+function copyText(){ const r = state.result; if(!r) return; copyOut(planText(r), "Copied. Paste it in the group chat."); }
+function sharePlan(){
+  const r = state.result; if(!r) return;
+  try{ navigator.share({title:"Lineups", text: planText(r)}).catch(err => { if(!(err && err.name === "AbortError")) copyText(); }); }
+  catch(e){ copyText(); }
+}
+
+/* ---------- Overlays and the back button ----------
+   History is bounded: [match], [match, squad|live], plus at most one "modal" entry while a dialog,
+   the Injury/Late picker or the text box is open. Back closes the overlay first, then goes to Match,
+   then leaves the app. */
+const openOverlays = new Set();
+let swallowPop = 0, pendingTab = null, cancelAsk = null;
+function overlayOpened(name){
+  if(openOverlays.has(name)) return;
+  if(!openOverlays.size){ try{ history.pushState({tab: currentTab(), modal:true}, ""); }catch(e){} }
+  openOverlays.add(name);
+}
+function overlayClosed(name){            // closed from the page (Cancel, OK, Done, picking)
+  if(!openOverlays.delete(name)) return;
+  if(!openOverlays.size){ swallowPop++; history.back(); }
+}
+function closeAllOverlays(){             // closed by Back or a tab change: no history.back() here
+  openOverlays.clear();
+  $("#lvPick").hidden = true; $("#textBox").hidden = true; tbMode = null;
+  if(cancelAsk) cancelAsk();
 }
 
 /* In-page confirmation. window.confirm() is silently blocked in some embedded viewers (it returns false), so we never use it. */
 function ask(message, yes){
+  if(cancelAsk) cancelAsk();
   return new Promise(resolve=>{
     const back = $("#askBack");
     $("#askMsg").textContent = message; $("#askYes").textContent = yes || "OK";
     back.hidden = false; $("#askYes").focus();
-    const done = v => { back.hidden = true; $("#askYes").onclick = $("#askNo").onclick = back.onclick = null; resolve(v); };
+    const finish = v => { back.hidden = true; $("#askYes").onclick = $("#askNo").onclick = back.onclick = null; cancelAsk = null; resolve(v); };
+    const done = v => { finish(v); overlayClosed("ask"); };
+    cancelAsk = () => finish(false);
+    overlayOpened("ask");
     $("#askYes").onclick = ()=>done(true);
     $("#askNo").onclick = ()=>done(false);
     back.onclick = e=>{ if(e.target === back) done(false); };
   });
 }
 
+/* Text box: copy by hand, or paste a backup */
+let tbMode = null;
+function openTextBox(mode, o){
+  const ta = $("#tbText");
+  tbMode = mode;
+  $("#tbTitle").textContent = o.title; $("#tbMsg").textContent = o.message;
+  ta.value = o.text || ""; ta.readOnly = mode === "copy";
+  ta.placeholder = mode === "restore" ? "ROTA1:…" : "";
+  $("#tbNote").textContent = ""; $("#tbNote").className = "tb-note";
+  $("#tbOk").hidden = mode !== "restore";
+  $("#tbCancel").textContent = mode === "copy" ? "Close" : "Cancel";
+  $("#textBox").hidden = false;
+  overlayOpened("text");
+  try{ ta.focus(); if(mode === "copy") ta.select(); }catch(e){}
+}
+function closeTextBox(){ $("#textBox").hidden = true; tbMode = null; overlayClosed("text"); }
+function manualCopy(text, message){
+  openTextBox("copy", {title:"Copy by hand", message: message || "Copy didn't work here. Select the text and copy it.", text});
+}
+
 let toastT;
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2200); }
 
+/* Make lineups: "Working…" while the planner runs, and it starts after the label has painted */
+let busy = false;
+function setBusy(on){
+  [["#generate","Make lineups"],["#shuffle","Shuffle again"]].forEach(([sel, label])=>{
+    const b = $(sel); if(!b) return;
+    b.disabled = on; b.textContent = on ? "Working…" : label;
+    if(on) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
+  });
+}
 async function runGenerate(){
+  if(busy) return;
   $("#error").textContent = "";
   if(!state.gk){ $("#error").textContent = "Choose who plays in goal first."; return; }
-  const res = generate();
-  if(res.error){ $("#error").textContent = res.error; return; }
-  if(state.live && (state.live.running || state.live.elapsed > 0) && !(await ask("A live match is in progress. Make a new plan anyway? The match clock will be reset.", "Make new plan"))) return;
-  state.result = res; state.stale = false; state.live = null; keepAwake(false); save();
-  renderResults(true);
-  requestAnimationFrame(()=>$("#results").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block:"start"}));
+  const err = poolError(); if(err){ $("#error").textContent = err; return; }
+  busy = true;
+  try{
+    if(inMatch() && !(await ask("A live match is in progress. Make a new plan anyway? The match clock will be reset.", "Make new plan"))) return;
+    setBusy(true);
+    await new Promise(res => requestAnimationFrame(() => setTimeout(res, 0)));
+    const res = generate();
+    if(res.error){ $("#error").textContent = res.error; return; }
+    state.result = res; state.stale = false; state.live = null; keepAwake(false); audioMatchMode(false); save();
+    renderResults(true); liveStep();
+    // ask the browser to keep the data (no prompt; it may say yes later, e.g. after install)
+    try{ if(navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { if(!p && navigator.storage.persist) return navigator.storage.persist(); }).catch(()=>{}); }catch(e){}
+    requestAnimationFrame(()=>{ const el = $("#results"); if(el && el.scrollIntoView) el.scrollIntoView({behavior: mq("(prefers-reduced-motion: reduce)") ? "auto" : "smooth", block:"start"}); });
+  } catch(e) {
+    $("#error").textContent = "Couldn't make lineups. Try again.";
+    try{ console.error(e); }catch(_){}
+  } finally {
+    busy = false; setBusy(false);
+  }
 }
 
 function markStale(){ if(state.result){ state.stale = true; } save(); }
@@ -1169,6 +1397,106 @@ $("#resetSquad").onclick = async ()=>{
   state.gk = "p1"; markStale(); renderSquad();
 };
 
+/* ---------- Backup / Restore ----------
+   One line of text: "ROTA1:" + base64url(UTF-8 JSON). Survives messengers and keeps Cyrillic names. */
+const B64 = {
+  enc: s => {
+    let bin = "";
+    if(typeof TextEncoder !== "undefined"){ new TextEncoder().encode(s).forEach(x => bin += String.fromCharCode(x)); }
+    else bin = unescape(encodeURIComponent(s));
+    return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  },
+  dec: s => {
+    s = s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length % 4) s += "=";
+    const bin = atob(s);
+    if(typeof TextDecoder !== "undefined") return new TextDecoder("utf-8", {fatal:true}).decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    return decodeURIComponent(escape(bin));
+  }
+};
+function backupCode(){ return "ROTA1:" + B64.enc(JSON.stringify({v:1, squad:state.squad, settings:state.settings, gk:state.gk, gk2:state.gk2})); }
+function parseBackup(text){
+  text = String(text || "");
+  if(text.length > 100000) throw new Error("That text is too long to be a backup.");
+  const m = text.match(/ROTA1:\s*([A-Za-z0-9_\-+/=]+(?:\s+[A-Za-z0-9_\-+/=]+)*)/);
+  if(!m) throw new Error("That isn't a backup code. It should start with ROTA1:");
+  // The code may have been wrapped over lines, and words may follow it in a chat message. A cut-off code is never
+  // valid JSON, so the shortest run of pieces that reads is the whole code (at most 50 pieces: a long paste stays quick).
+  const parts = m[1].split(/\s+/).slice(0, 50);
+  let o;
+  for(let k = 1; k <= parts.length && o === undefined; k++){
+    try{ o = JSON.parse(B64.dec(parts.slice(0, k).join(""))); }catch(e){ o = undefined; }
+  }
+  if(!o || typeof o !== "object") throw new Error("The backup code is damaged. Copy the whole line again.");
+  if(o.v !== 1) throw new Error("This backup was made by a newer version of the app.");
+  const seen = new Set(), squad = [], left = {}, fixed = {};
+  const leave = why => { left[why] = (left[why] || 0) + 1; };
+  (Array.isArray(o.squad) ? o.squad : []).forEach(p=>{
+    if(!p || typeof p !== "object") return leave("not a player");
+    // ids go into HTML attributes unescaped, so only plain ids are accepted
+    if(typeof p.id !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(p.id)) return leave("damaged");
+    if(seen.has(p.id)) return leave("listed twice");
+    if(!POS.includes(p.pos)) return leave("no position");
+    let name = typeof p.name === "string" ? p.name.trim() : "";
+    if(!name){ name = "Player"; fixed["no name, now “Player”"] = (fixed["no name, now “Player”"] || 0) + 1; }
+    if(name.length > 40){ name = name.slice(0, 40).trim(); fixed["long name cut"] = (fixed["long name cut"] || 0) + 1; }
+    let num = p.num;
+    if(!((typeof num === "number" && Number.isFinite(num)) || (typeof num === "string" && /^\d{0,4}$/.test(num)))){
+      if(num !== undefined && num !== null && num !== "") fixed["shirt number cleared"] = (fixed["shirt number cleared"] || 0) + 1;
+      num = "";
+    }
+    const alt = (Array.isArray(p.alt) ? p.alt : []).filter((a,i,arr) => POS.includes(a) && a !== p.pos && arr.indexOf(a) === i);
+    const pr = ["more","normal","less"].includes(p.pr) ? p.pr : "normal";
+    seen.add(p.id);
+    squad.push({id:p.id, num, name, pos:p.pos, alt, pr});
+  });
+  if(!squad.length) throw new Error("There are no players in this backup.");
+  if(squad.length > 40) throw new Error("This backup has too many players (40 at most).");
+  const settings = normalizeSettings({...state.settings, ...(o.settings && typeof o.settings === "object" ? o.settings : {})});
+  const gk = seen.has(o.gk) ? o.gk : null, gk2 = seen.has(o.gk2) ? o.gk2 : null;
+  // what the preview says besides the names: players left out, and what was changed
+  const dropped = Object.values(left).reduce((a,b)=>a+b, 0);
+  const notes = [];
+  if(dropped) notes.push(`${dropped} left out: ${Object.keys(left).join(", ")}`);
+  Object.entries(fixed).forEach(([k, n]) => notes.push(`${n} ${k}`));
+  return {squad, settings, gk, gk2, notes};
+}
+$("#backup").onclick = ()=>{
+  const code = backupCode(), copyMsg = "Backup copied. Keep it in your chat or notes.";
+  if(navigator.share){
+    try{
+      navigator.share({title:"Rotation board backup", text:code}).then(()=>toast("Backup ready to send."),
+        err=>{ if(!(err && err.name === "AbortError")) copyOut(code, copyMsg); });
+      return;
+    }catch(e){}
+  }
+  copyOut(code, copyMsg);
+};
+$("#restore").onclick = ()=> openTextBox("restore", {title:"Restore from backup", message:"Paste the backup line here, or the whole message that contains it."});
+function previewRestore(){
+  const note = $("#tbNote"), v = $("#tbText").value;
+  if(!v.trim()){ note.textContent = ""; note.className = "tb-note"; return null; }
+  try{
+    const b = parseBackup(v), names = b.squad.map(p=>p.name);
+    note.textContent = `${names.length} ${names.length===1?"player":"players"}${b.notes.length ? ` (${b.notes.join("; ")})` : ""}: ${names.slice(0,6).join(", ")}${names.length>6?", …":""}`;
+    note.className = "tb-note ok"; return b;
+  }catch(e){ note.textContent = e.message; note.className = "tb-note bad"; return null; }
+}
+$("#tbText").addEventListener("input", ()=>{ if(tbMode === "restore") previewRestore(); });
+$("#tbCancel").onclick = closeTextBox;
+$("#tbOk").onclick = async ()=>{
+  if(tbMode !== "restore") return;
+  const b = previewRestore();
+  if(!b){ if(!$("#tbText").value.trim()){ $("#tbNote").textContent = "Paste the backup first."; $("#tbNote").className = "tb-note bad"; } return; }
+  const msg = `Replace your squad of ${state.squad.length} players with these ${b.squad.length} players?` + (inMatch() ? " A match is in progress: the current plan stays as it is." : "");
+  if(!(await ask(msg, "Restore"))) return;
+  if(tbMode !== "restore") return;            // closed meanwhile (Back)
+  closeTextBox();
+  state.squad = b.squad; state.present = Object.fromEntries(b.squad.map(p=>[p.id,true]));
+  state.settings = b.settings; state.gk = b.gk; state.gk2 = b.gk2; state.starters = [];
+  markStale(); renderSquad(); renderMatch(); renderSoundControls();
+  toast("Squad restored.");
+};
+
 /* ---------- Match events ---------- */
 $("#attendance").addEventListener("click", e=>{
   const b = e.target.closest("[data-att]"); if(!b) return;
@@ -1183,13 +1511,25 @@ $("#gkChips").addEventListener("click", e=>{
 });
 $("#gk2Sel").onchange = e=>{ state.gk2 = e.target.value || null; markStale(); renderMatch(); };
 $("#gkOther").onchange = e=>{ if(e.target.value){ state.gk = e.target.value; markStale(); renderMatch(); } };
+/* Clamp and check every setting (used by the settings controls and by Restore) */
+function normalizeSettings(o){
+  o = o || {};
+  const half = Math.min(60, Math.max(5, parseInt(o.half)||25));
+  const every = Math.min(half, Math.max(2, parseInt(o.every)||8));
+  const formation = typeof o.formation === "string" && Object.prototype.hasOwnProperty.call(FORMATIONS, o.formation) ? o.formation : "2-1-2";
+  const m = o.maxSw === "auto" ? NaN : parseInt(o.maxSw);
+  return {half, every, formation, mode: o.mode === "fixed" ? "fixed" : "auto",
+    maxSw: m >= 1 && m <= 3 ? m : "auto", style: o.style === "units" ? "units" : "flex",
+    diffHalf: o.diffHalf !== false && o.diffHalf !== "0", sound: o.sound !== false && o.sound !== "0"};
+}
+// Sound alerts (#setSound) is not in this list: it has its own listener, so muting never marks the plan out of date.
 ["#setHalf","#setEvery","#setForm","#setMode","#setMaxSw","#setStyle","#setDiff"].forEach(sel=> $(sel).addEventListener("change", ()=>{
-  const half = Math.min(60, Math.max(5, parseInt($("#setHalf").value)||25));
-  const every = Math.min(half, Math.max(2, parseInt($("#setEvery").value)||8));
-  state.settings = {half, every, formation: $("#setForm").value, mode: $("#setMode").value, maxSw: $("#setMaxSw").value === "auto" ? "auto" : (+$("#setMaxSw").value || 2),
-    style: $("#setStyle").value, diffHalf: $("#setDiff").value === "1"};
+  state.settings = normalizeSettings({half: $("#setHalf").value, every: $("#setEvery").value, formation: $("#setForm").value, mode: $("#setMode").value,
+    maxSw: $("#setMaxSw").value, style: $("#setStyle").value, diffHalf: $("#setDiff").value === "1", sound: state.settings.sound});
   markStale(); renderSettings(); renderStarters(); renderResults(false);
 }));
+$("#setSound").addEventListener("change", e=> setSound(e.target.value === "1"));
+$("#testSound").onclick = testSound;
 $("#generate").onclick = runGenerate;
 $("#startChips").addEventListener("click", e=>{
   const b = e.target.closest("[data-start]"); if(!b) return;
@@ -1201,69 +1541,324 @@ $("#startChips").addEventListener("click", e=>{
 });
 $("#clearStart").onclick = ()=>{ state.starters = []; markStale(); renderStarters(); };
 
-/* ---------- Live match ---------- */
+/* ---------- Live match ----------
+   The clock is Date.now()-based and saved in state.live, so it survives reloads and a locked screen.
+   All "at" fields are shift start minutes, so they survive re-plans. */
+function liveDefaults(){ return {elapsed:0, running:false, startedAt:null, second:false, buzzed:-1,
+  ackAt:-1, alertAt:-1, alertCount:0, alertLast:0, warnedAt:-1,
+  htBeeped:false, ftBeeped:false, pausedAt:0, touchedAt:0}; }
 function liveState(){
-  if(!state.live) state.live = {elapsed:0, running:false, startedAt:null, second:false, buzzed:-1};
+  if(!state.live) state.live = liveDefaults();
   return state.live;
 }
 function liveElapsed(){
-  const lv = liveState(), r = state.result; if(!r) return 0;
+  const lv = state.live || liveDefaults(), r = state.result; if(!r) return 0;
   const end = r.matchLen*60;
   return Math.max(0, Math.min(end, lv.elapsed + (lv.running ? (Date.now()-lv.startedAt)/1000 : 0)));
 }
 function halfSec(){ const r = state.result; return r ? (r.shifts.filter(x=>x.half===0).reduce((a,x)=>a+x.len,0))*60 : 0; }
+// a match is going on: the clock runs, or it is paused between kick-off and full time (and not settled as old)
+function inMatch(){
+  const r = state.result, lv = state.live;
+  if(!lv) return false;
+  if(lv.running) return true;
+  return !!r && lv.ackAt !== 9999 && lv.elapsed > 0 && lv.elapsed < r.matchLen*60 - 0.5;
+}
+// paused at half-time (waiting for "Start 2nd half")
+function atHalfTime(lv){
+  const r = state.result; if(!r || !lv || lv.running || lv.second || lv.ackAt === 9999) return false;
+  return lv.elapsed >= halfSec() - 0.5 && lv.elapsed < r.matchLen*60 - 0.5;
+}
+// the screen is kept awake while the clock runs and through the half-time break
+const wantAwake = lv => !!lv && (lv.running || atHalfTime(lv));
+// the automatic half-time or full-time pause happened under a minute ago and its two beeps haven't played yet
+function pauseBeepPending(lv){
+  const r = state.result; if(!r || !lv || lv.running || !lv.pausedAt || Date.now() - lv.pausedAt >= 60000) return false;
+  if(lv.elapsed >= r.matchLen*60 - 0.5) return !lv.ftBeeped;
+  return !lv.second && lv.elapsed >= halfSec() - 0.5 && !lv.htBeeped;
+}
+// A match left for more than 3 hours is settled quietly: no toast, no beeps, no "match in progress".
+// Checked when the page loads and whenever it becomes visible (a home-screen app can stay in memory for days).
+function settleOldMatch(){
+  const r = state.result, lv = state.live;
+  if(!(r && lv && (lv.running || lv.elapsed > 0) && lv.ackAt !== 9999 && Date.now() - (lv.touchedAt || lv.startedAt || 0) > 3*3600*1000)) return false;
+  lv.elapsed = liveElapsed(); lv.running = false; lv.startedAt = null;
+  if(!lv.second && lv.elapsed >= halfSec()) lv.elapsed = halfSec();
+  lv.htBeeped = lv.ftBeeped = true; lv.ackAt = 9999; lv.alertAt = -1; save();
+  keepAwake(false); audioMatchMode(false);
+  return true;
+}
+const soundOn = () => state.settings.sound !== false;
 function shiftAt(r, minute){
   for(let i=0;i<r.shifts.length;i++) if(minute < r.shifts[i].end) return i;
   return r.shifts.length-1;
 }
 const mmss = sec => { sec = Math.max(0, Math.round(sec)); return `${String(Math.floor(sec/60)).padStart(2,"0")}:${String(sec%60).padStart(2,"0")}`; };
-function changeLines(r, idx){
+// the lines of the change into shift idx, from the five really on the pitch (whole: from the previous shift's five)
+function changeLines(r, idx, whole){
   const P = Object.fromEntries(r.players.map(p=>[p.id,p]));
-  const d = diffShift(r, idx), out = [];
-  const g0 = gkFor(r, r.shifts[idx-1].half), g1 = gkFor(r, r.shifts[idx].half);
+  const sh = r.shifts[idx], fromPrev = whole || !sh.prevOn, out = [];
+  const d = fromPrev ? diffOn(r.shifts[idx-1].on, sh.on) : diffShift(r, idx);
+  const g1 = gkFor(r, sh.half), g0 = fromPrev ? gkFor(r, r.shifts[idx-1].half) : g1;
   if(g0 && g1 && g0.id!==g1.id) out.push(`🧤 ${esc(g1.name)} goes in goal`);
   d.pairs.forEach(pr=> out.push(`⬆ ${esc(P[pr.inn.id].name)} <span class="muted">for</span> ⬇ ${pr.out ? esc(P[pr.out.id].name) : "?"} <span class="muted">(${pr.inn.slot})</span>`));
   d.moves.forEach(m=> out.push(`↔ ${esc(P[m.id].name)} <span class="muted">to ${m.to}</span>`));
   return out;
 }
-let wakeLock = null;
-async function keepAwake(on){
-  try{
-    if(on && !wakeLock && navigator.wakeLock){ wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", ()=>{ wakeLock=null; }); }
-    if(!on && wakeLock){ await wakeLock.release(); wakeLock = null; }
-  }catch(e){}
+// the first shift of the second half: its changes are shown on the half-time card, not as "Change now"
+// (a shift re-planned in its first minute, with prevOn, is a normal change again: its replacement is "Change now")
+const isHalfStart = (r, i) => i > 0 && !r.shifts[i].prevOn && r.shifts[i].half !== r.shifts[i-1].half;
+// the change the coach has to make now (shift index), or -1. Stays due until Done, a newer change, or full time.
+function dueChange(r, el, lv){
+  if(el >= r.matchLen*60 - 0.5) return -1;
+  const idx = shiftAt(r, el/60);
+  if((idx <= 0 && !r.shifts[idx].prevOn) || isHalfStart(r, idx)) return -1;
+  const sh = r.shifts[idx];
+  if(el < sh.start*60 || !(sh.start > lv.ackAt)) return -1;
+  return changeLines(r, idx).length ? idx : -1;
 }
+// the next change still to come (not the half-time one), or -1: used for the 30-second warning
+function nextChange(r, el){
+  for(let j=1;j<r.shifts.length;j++) if(r.shifts[j].start*60 > el && !isHalfStart(r, j) && changeLines(r, j).length) return j;
+  return -1;
+}
+// the next shift after idx that has changes (half-time included), or -1: used for the "next change" lines
+function upcomingChange(r, idx){
+  let j = idx+1; while(j < r.shifts.length && !changeLines(r, j).length) j++;
+  return j < r.shifts.length ? j : -1;
+}
+
+/* ---------- Sound (Web Audio beeps; the only alert that works on iPhone) ----------
+   Sound only starts after a tap (Kick off, Resume, Test sound, or any tap while the clock runs). */
+let actx = null;
+function audioCtx(){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null; if(!actx) actx = new AC(); return actx; }
+function audioUnlock(){                       // call inside a user gesture; resolves true when running
+  try{
+    const c = audioCtx(); if(!c) return Promise.resolve(false);
+    const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0);
+    // resume() can stay pending for ever on iPhone (after the lock screen or a call): give it 800 ms
+    return Promise.race([Promise.resolve(c.resume()), new Promise(r => setTimeout(r, 800))]).then(() => c.state === "running", () => false).then(ok => {
+      if(!ok && actx === c){ try{ c.close(); }catch(e){} actx = null; }     // recreate on the next tap (stuck iOS "interrupted" state)
+      return ok;
+    });
+  }catch(e){ return Promise.resolve(false); }
+}
+function audioMatchMode(on){                  // "playback" beats the silent switch but pauses other audio: only during a match
+  try{ if(navigator.audioSession) navigator.audioSession.type = on ? "playback" : "auto"; }catch(e){}
+  if(!on && actx && actx.state === "running"){ try{ actx.suspend(); }catch(e){} }
+}
+const PATTERNS = {            // [offset s, length s, Hz, gain]
+  change: [[0,0.18,2600,0.6],[0.28,0.18,2600,0.6],[0.56,0.18,2600,0.6]],
+  warn:   [[0,0.12,2000,0.35]],
+  half:   [[0,0.6,2000,0.6],[0.8,0.6,2000,0.6]]
+};
+function beep(kind, force){   // true only if sound was actually scheduled now
+  if(!force && state.settings.sound === false) return false;
+  if(!actx) return false;
+  if(actx.state !== "running"){ try{ actx.resume(); }catch(e){} return false; }   // next tick retries
+  try{
+    const t0 = actx.currentTime + 0.02;
+    PATTERNS[kind].forEach(([o,len,hz,g]) => { const osc = actx.createOscillator(), gain = actx.createGain();
+      osc.type = "square"; osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0.0001, t0+o); gain.gain.exponentialRampToValueAtTime(g, t0+o+0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0+o+len);
+      osc.connect(gain); gain.connect(actx.destination); osc.start(t0+o); osc.stop(t0+o+len+0.05); });
+    return true;
+  }catch(e){ return false; }
+}
+// a round counts as delivered when it played, or when it can never play (sound Off, no Web Audio)
+const delivered = played => played || state.settings.sound === false || !hasWebAudio();
+function vibrate(){ try{ if(navigator.vibrate) navigator.vibrate([250,120,250]); }catch(e){} }
+function soundHint(){
+  if(!isIOS()) return "";
+  return navigator.audioSession ? "Turn the volume up for sound alerts." : "Turn the volume up and the silent switch off for sound alerts.";
+}
+function testSound(){
+  audioMatchMode(true);
+  audioUnlock().then(ok => {
+    if(ok) beep("change", true);
+    else toast(hasWebAudio() ? "Sound is blocked. Tap Test sound again." : "This browser can't play sounds.");
+    setTimeout(() => { if(!(state.live && state.live.running && soundOn())) audioMatchMode(false); }, 2500);
+  });
+}
+// first tap after a reload or after the phone was locked: unlock sound, keep the screen on.
+// Also at a half-time or full-time pause whose beeps couldn't play yet. With Sound alerts Off,
+// the phone's audio is left alone (no "playback" session, which would pause the coach's music).
+function onGesture(){
+  const lv = state.live; if(!lv) return;
+  const pending = pauseBeepPending(lv);
+  if(!(lv.running || pending || atHalfTime(lv))) return;
+  if((lv.running || pending) && soundOn() && (!actx || actx.state !== "running")) audioUnlock().then(() => liveStep());
+  if(!wakeLock && wantAwake(lv)) keepAwake(true);
+}
+["click","touchend","keydown"].forEach(t => document.addEventListener(t, onGesture, {capture:true, passive:true}));
+
+/* ---------- Screen wake lock ---------- */
+let wakeLock = null, wakePending = null, wakeWanted = false;
+function keepAwake(on){
+  wakeWanted = on;
+  if(on){
+    if(wakeLock || wakePending) return;
+    if(!(navigator.wakeLock && navigator.wakeLock.request)){ renderLiveStatus(); return; }
+    try{
+      wakePending = navigator.wakeLock.request("screen").then(l => {
+          if(!wakeWanted){ l.release().catch(()=>{}); return; }      // paused while the request was pending
+          wakeLock = l;
+          l.addEventListener("release", () => { if(wakeLock === l) wakeLock = null; renderLiveStatus(); }); },
+        () => {}).finally(() => { wakePending = null; renderLiveStatus(); });
+    }catch(e){ wakePending = null; renderLiveStatus(); }
+  } else if(wakeLock){ const l = wakeLock; wakeLock = null; l.release().catch(()=>{}); }
+}
+
+/* ---------- Live status row: sound, test, screen ---------- */
+function renderLiveStatus(){
+  const s = $("#lvScreen"); if(!s) return;
+  const lv = state.live, running = !!(lv && lv.running), awake = wantAwake(lv);
+  let txt, cls = "lv-screen";
+  if(awake && wakeLock){ txt = "Screen stays on ✓"; cls += " ok"; }
+  else if(awake && !wakePending){ txt = "⚠ This phone may lock its screen and alerts stop. Set Auto-Lock to Never for the match."; cls += " warn"; }
+  else if(awake) txt = "Keeping the screen on…";
+  else txt = "Alerts only work while this screen is on.";
+  if(s.textContent !== txt) s.textContent = txt;
+  if(s.className !== cls) s.className = cls;
+  const h = $("#lvSoundHint"), hide = !h.textContent || running;        // the volume hint is for before kick-off
+  if(h.hidden !== hide) h.hidden = hide;
+}
+function renderSoundControls(){
+  const on = soundOn();
+  $("#setSound").value = on ? "1" : "0";
+  const b = $("#lvSound"); b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "🔔 Sound on" : "🔕 Sound off";
+  const hint = soundHint();
+  $("#soundHint").textContent = hint; $("#soundHint").hidden = !hint;
+  $("#lvSoundHint").textContent = hint;
+  renderLiveStatus();
+}
+// Sound alerts switched on or off (Match settings or the Live row): a tap, so sound can be unlocked here
+function setSound(on){
+  state.settings.sound = on; save(); renderSoundControls();
+  const lv = state.live;
+  if(!on) audioMatchMode(false);                                   // give the phone's audio back
+  else if(lv && (lv.running || pauseBeepPending(lv))){ audioMatchMode(true); audioUnlock().then(() => liveStep()); }
+}
+$("#lvSound").onclick = ()=> setSound(!soundOn());
+$("#lvTestSound").onclick = testSound;
+
+/* ---------- Clock ---------- */
 function setRunning(run){
   const lv = liveState();
-  if(run && !lv.running){ lv.running = true; lv.startedAt = Date.now(); if(lv.elapsed >= halfSec()-0.5) lv.second = true; }
+  if(run && !lv.running){
+    if(lv.ackAt === 9999 && state.result){   // a settled old match restarted: alert from the next change on
+      const r = state.result; lv.ackAt = r.shifts[shiftAt(r, lv.elapsed/60)].start;
+      lv.htBeeped = lv.elapsed >= halfSec() - 0.5; lv.ftBeeped = false;
+    }
+    lv.running = true; lv.startedAt = Date.now(); if(lv.elapsed >= halfSec()-0.5) lv.second = true;
+    if(soundOn()) audioMatchMode(true);
+  }
   if(!run && lv.running){ lv.elapsed = liveElapsed(); lv.running = false; lv.startedAt = null; }
-  keepAwake(run); save(); renderLive();
+  lv.touchedAt = Date.now();
+  keepAwake(wantAwake(lv)); save(); liveStep();
 }
 function adjustClock(delta){
   const lv = liveState(), r = state.result; if(!r) return;
   const now = liveElapsed(), next = Math.max(0, Math.min(r.matchLen*60, now + delta));
   lv.elapsed = next; if(lv.running) lv.startedAt = Date.now();
-  if(next < halfSec()) lv.second = false;
-  save(); renderLive();
+  if(next < halfSec()){ lv.second = false; lv.htBeeped = false; }
+  if(next < r.matchLen*60) lv.ftBeeped = false;
+  lv.touchedAt = Date.now();
+  keepAwake(wantAwake(lv)); save(); liveStep();
 }
-function liveTick(){
-  const r = state.result, lv = liveState(); if(!r || $("#tab-live").hidden) return;
-  if(lv.running){
-    const el = liveElapsed(), hs = halfSec();
-    if(!lv.second && el >= hs){ lv.elapsed = hs; lv.running = false; lv.startedAt = null; keepAwake(false); save(); toast("Half-time"); }
-    else if(el >= r.matchLen*60){ lv.elapsed = r.matchLen*60; lv.running = false; lv.startedAt = null; keepAwake(false); save(); toast("Full time"); }
-  }
-  renderLive();
-}
-setInterval(liveTick, 500);
-document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && liveState().running) keepAwake(true); });
 
-let liveKey = "";
+/* The live step: runs every 500 ms on every tab. Pauses at half-time and full time, plays the alerts,
+   then draws the banner and (on Live) the Live tab. A beep that couldn't play isn't counted. */
+function liveStep(){
+  const r = state.result, lv = state.live;
+  if(!r || !lv){ renderBanner(); if(currentTab() === "live") renderLive(); renderLiveStatus(); return; }   // never create state.live here (nor in renderLive or liveElapsed)
+  const hs = halfSec(), end = r.matchLen*60, now = Date.now();
+  let el = liveElapsed();
+  // 1. automatic pauses
+  if(lv.running && !lv.second && el >= hs){
+    lv.elapsed = hs; lv.running = false; lv.startedAt = null; lv.pausedAt = now; save(); toast("Half-time");   // the screen stays on through the break
+  } else if(lv.running && el >= end){
+    lv.elapsed = end; lv.running = false; lv.startedAt = null; lv.pausedAt = now; keepAwake(false); save(); toast("Full time");
+  }
+  el = liveElapsed();
+  const visible = !document.hidden;
+  // 2. half-time / full-time sound: retried each tick for 60 s after the pause, then given up
+  if(!lv.running && lv.pausedAt){
+    const fresh = now - lv.pausedAt < 60000;
+    if(el >= end - 0.5){
+      if(!lv.ftBeeped && visible && fresh && delivered(beep("half"))){
+        lv.ftBeeped = true; save();
+        setTimeout(() => { if(!(state.live && state.live.running)) audioMatchMode(false); }, 2500);   // after the beep has played
+      } else if(!lv.ftBeeped && !fresh){ lv.ftBeeped = true; save(); audioMatchMode(false); }
+    } else if(visible && fresh && !lv.second && el >= hs - 0.5 && !lv.htBeeped && delivered(beep("half"))){
+      lv.htBeeped = true; save();
+    }
+  }
+  // 3. change due
+  const due = dueChange(r, el, lv);
+  if(due >= 0){
+    const at = r.shifts[due].start;
+    if(lv.alertAt !== at){
+      if(lv.alertAt >= 0 && at > lv.alertAt) lv.ackAt = Math.max(lv.ackAt, lv.alertAt);   // superseded, never re-alert
+      lv.alertAt = at; lv.alertCount = 0; save();
+    }
+    const shiftEnd = r.shifts[due].end*60;
+    const wantRound = lv.alertCount === 0 || (lv.alertCount <= 3 && now - lv.alertLast >= 30000 && shiftEnd - el > 40);
+    if(lv.running && visible && wantRound && delivered(beep("change"))){
+      lv.alertCount++; lv.alertLast = now; vibrate(); save();
+    }
+  }
+  // 4. 30-second warning for the next change
+  const nx = nextChange(r, el);
+  if(nx >= 0 && lv.running && visible && r.shifts[nx].start*60 - el <= 30 && lv.warnedAt !== r.shifts[nx].start){
+    if(delivered(beep("warn"))){ lv.warnedAt = r.shifts[nx].start; save(); }
+  }
+  // 5. draw
+  renderBanner(); if(currentTab() === "live") renderLive(); renderLiveStatus();
+}
+
+/* ---------- Banner in the header (all tabs) ---------- */
+let bannerAct = null, bannerKey = null;
+function renderBanner(){
+  const b = $("#banner"), r = state.result, lv = state.live, tab = currentTab();
+  let html = "", cls = "", act = null;
+  const el = r && lv ? liveElapsed() : 0;
+  if(r && lv && tab !== "live"){
+    const hs = halfSec(), end = r.matchLen*60;
+    if(lv.running && dueChange(r, el, lv) >= 0){ html = `Change now · <b>Open Live</b>`; cls = "now"; act = "live"; }
+    else if(!lv.running && !lv.second && el >= hs - 0.5 && el < end - 0.5 && lv.ackAt !== 9999){ html = `Half-time · <b>See changes</b>`; cls = "ht"; act = "live"; }
+  }
+  // never during a match (paused and half-time included): a reload would lose the sound unlock
+  if(!act && updateReady && !inMatch()){ html = `New version ready · <b>Reload</b>`; cls = "update"; act = "reload"; }
+  let clock = "";
+  if(!act && r && lv && lv.running && tab !== "live"){
+    const j = upcomingChange(r, shiftAt(r, el/60));
+    clock = mmss(el);
+    html = `<span data-bt></span> · ${j >= 0 ? `next change ${r.shifts[j].start}'` : "no more changes"}`; cls = "clock"; act = "live";
+  }
+  bannerAct = act;
+  const key = cls + "|" + html;
+  if(key !== bannerKey){      // the clock time goes into its own span, so the button isn't rebuilt every second
+    bannerKey = key;
+    b.hidden = !act;
+    b.className = "banner " + cls;
+    b.innerHTML = act ? `<button type="button" class="banner-btn">${html}</button>` : "";
+  }
+  const t = b.querySelector("[data-bt]"); if(t && t.textContent !== clock) t.textContent = clock;
+}
+$("#banner").addEventListener("click", ()=>{
+  if(bannerAct === "live") goTab("live");
+  else if(bannerAct === "reload") reloadForUpdate();
+});
+
+/* ---------- Live tab ---------- */
+let liveKey = "", nextKey = "";
 function renderLive(){
-  const r = state.result, lv = liveState();
+  const r = state.result, lv = state.live || liveDefaults();
   const has = !!r;
   $("#lvEmpty").hidden = has;
-  document.querySelectorAll("#tab-live .lv-clockbar, #lvNext, #tab-live .lv-grid, #lvMins, #tab-live .lv-actions, #tab-live .lv-h").forEach(e=>e.hidden = !has);
+  document.querySelectorAll("#tab-live .lv-clockbar, #lvStatus, #lvNext, #tab-live .lv-grid, #lvMins, #tab-live .lv-actions, #tab-live .lv-h").forEach(e=>e.hidden = !has);
   if(!has) return;
   const el = liveElapsed(), min = el/60, hs = halfSec(), end = r.matchLen*60;
   const idx = shiftAt(r, min), sh = r.shifts[idx];
@@ -1276,36 +1871,39 @@ function renderLive(){
   go.classList.toggle("pause", lv.running);
   go.textContent = fullTime ? "Full time" : lv.running ? "Pause" : atHT ? "Start 2nd half" : el > 0 ? "Resume" : "Kick off";
 
-  // next change card
+  // next change card. The countdown goes into its own span, so the card (and its Done button)
+  // is only rebuilt when something else changes.
   const box = $("#lvNext");
-  let html = "", cls = "";
-  const sinceStart = el - sh.start*60;
-  const nowLines = idx>0 ? changeLines(r, idx) : [];
+  let html = "", cls = "", cd = "";
+  const due = dueChange(r, el, lv);
+  const nextLine = j => j < 0 ? "No more changes" : `Next change at ${r.shifts[j].start}'${isHalfStart(r, j) ? " (half-time)" : ""}`;
   if(fullTime){
     html = `<div class="t">Full time</div><div class="sw">Final minutes are below.</div>`;
   } else if(atHT){
     const n2 = r.shifts.findIndex(x=>x.half===1);
-    const ln = n2>0 ? changeLines(r, n2) : [];
+    const ln = n2>0 ? changeLines(r, n2, true) : [];
     html = `<div class="t">Half-time changes</div><div class="sw">${ln.length ? ln.join("<br>") : "No changes"}</div>`;
     cls = "soon";
-  } else if(nowLines.length && sinceStart < 45 && el > 0 && !(sh.start*60 === hs && sinceStart < 1)){
-    html = `<div class="t">Change now · ${sh.start}'</div><div class="sw">${nowLines.join("<br>")}</div>`;
-    cls = "now";
+  } else if(due >= 0){
+    const dsh = r.shifts[due], j = upcomingChange(r, due);
+    html = `<div class="t">Change now · ${dsh.start}'</div><div class="sw">${changeLines(r, due).join("<br>")}</div>`
+      + `<button type="button" class="lv-done" id="lvDone">Done</button>`
+      + `<div class="lv-after">${nextLine(j)}${j >= 0 ? ` · in <span data-cd></span>` : ""}</div>`;
+    if(j >= 0) cd = mmss(r.shifts[j].start*60 - el);
+    cls = "now" + (lv.alertCount < 4 && el - dsh.start*60 < 120 ? " flash" : "");
   } else {
-    let j = idx+1; while(j < r.shifts.length && !changeLines(r, j).length) j++;
-    if(j >= r.shifts.length) html = `<div class="t">No more changes</div><div class="sw">This five plays to the end.</div>`;
+    const j = upcomingChange(r, idx);
+    if(j < 0) html = `<div class="t">No more changes</div><div class="sw">This five plays to the end.</div>`;
     else {
       const left = r.shifts[j].start*60 - el;
-      const htNote = r.shifts[j].half !== r.shifts[j-1].half ? " (half-time)" : "";
-      html = `<div class="t">Next change at ${r.shifts[j].start}'${htNote} <span class="muted">· in ${mmss(left)}</span></div><div class="sw">${changeLines(r, j).join("<br>")}</div>`;
+      html = `<div class="t">${nextLine(j)} <span class="muted">· in <span data-cd></span></span></div><div class="sw">${changeLines(r, j).join("<br>")}</div>`;
+      cd = mmss(left);
       if(left <= 30) cls = "soon";
     }
   }
-  box.className = "lv-next " + cls; box.innerHTML = html;
-  if(lv.running && idx>0 && nowLines.length && lv.buzzed !== idx && sinceStart < 3){
-    lv.buzzed = idx; save();
-    try{ navigator.vibrate && navigator.vibrate([250,120,250]); }catch(e){}
-  }
+  if(html !== nextKey){ nextKey = html; box.innerHTML = html; }    // the flash stopping doesn't replace the Done button
+  if(box.className !== "lv-next " + cls) box.className = "lv-next " + cls;
+  const cdEl = box.querySelector("[data-cd]"); if(cdEl && cdEl.textContent !== cd) cdEl.textContent = cd;
 
   // pitch, bench, minutes: only redraw when the shift or plan changed
   const key = idx + "|" + r.shifts.length + "|" + (r.events||[]).length + "|" + Math.floor(min);
@@ -1323,8 +1921,8 @@ function renderLive(){
   $("#lvPitch").innerHTML = `<span class="ln edge"></span><span class="ln half"></span><span class="ln circ"></span><span class="ln box-t"></span><span class="ln box-b"></span>${toks}`;
 
   const onIds = new Set(sh.on.map(o=>o.id));
-  let j = idx+1; while(j < r.shifts.length && !changeLines(r, j).length) j++;
-  const nextIn = j < r.shifts.length ? new Set(r.shifts[j].on.map(o=>o.id)) : new Set();
+  const j = upcomingChange(r, idx);
+  const nextIn = j >= 0 ? new Set(r.shifts[j].on.map(o=>o.id)) : new Set();
   const bench = r.players.filter(p=>!onIds.has(p.id) && availAt(p, sh)).map(p=>{
     const k = r.shifts.findIndex((x,i)=> i>idx && x.on.some(o=>o.id===p.id));
     return {p, at: k>=0 ? r.shifts[k].start : null};
@@ -1336,12 +1934,14 @@ function renderLive(){
   $("#lvMins").innerHTML = r.players.map(p=>({p, m: played(p.id)})).sort((a,b)=>b.m-a.m)
     .map(x=>`<span>${esc(x.p.name)} <b>${Math.floor(x.m)}'</b></span>`).join("");
 }
-
-function openLive(){
-  document.querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-selected", x.dataset.tab==="live"));
-  $("#tab-match").hidden = true; $("#tab-squad").hidden = true; $("#tab-live").hidden = false;
-  liveKey = ""; $("#lvPick").hidden = true; renderLive(); window.scrollTo(0,0);
-}
+// Done: the change has been made
+$("#lvNext").addEventListener("click", e=>{
+  if(!e.target.closest("#lvDone")) return;
+  const r = state.result, lv = state.live; if(!r || !lv) return;
+  const due = dueChange(r, liveElapsed(), lv);
+  if(due >= 0) lv.ackAt = Math.max(lv.ackAt, r.shifts[due].start);
+  lv.alertAt = -1; lv.touchedAt = Date.now(); save(); liveStep();
+});
 
 /* Re-plan the rest of the match after an injury, someone leaving, or a late arrival */
 function replan(ev){
@@ -1363,13 +1963,25 @@ function replan(ev){
     else if(x.start < B){ hist.push({...x, end:B, len:B-x.start}); rest.push({half:x.half, start:B, end:x.end, len:x.end-B}); }
     else rest.push({half:x.half, start:x.start, end:x.end, len:x.len});
   });
-  const base = {played:{}, wait:{}, stint:{}};
-  players.forEach(p=>{ let pl=0, w=0, st=0;
-    hist.forEach(x=>{ if(x.on.some(o=>o.id===p.id)){ pl+=x.len; st+=x.len; w=0; } else { w+=x.len; st=0; } });
-    base.played[p.id]=pl; base.wait[p.id]=w; base.stint[p.id]=st; });
-  const pool = players.filter(p=>p.outAt===undefined).map(p=>byId(p.id) ? {...byId(p.id)} : null).filter(Boolean).filter(canOutfield);
+  // a player removed from the squad (or replaced by Restore) during the match keeps playing from the plan's copy
+  const pool = players.filter(p=>p.outAt===undefined).map(p=> byId(p.id) ? {...byId(p.id)} : {...p, alt: p.alt || []}).filter(canOutfield);
   if(pool.length < K){ toast(`Only ${pool.length} outfield players left, so the plan can't fill ${K} spots.`); return; }
   const prev = hist.length ? hist[hist.length-1] : null;
+  const lv = liveState();
+  // In the first minute of a shift (B is its start) the whole shift is planned again, from the five really on the pitch:
+  // - its change was made (Done, or nothing to change; always after "Start 2nd half"): the shift's own five;
+  // - not made yet: the five before it (the previous shift's, or the prevOn of an earlier re-plan);
+  // - before kick-off or during the half-time break nobody is on yet: keep the five announced for the shift.
+  const atStart = onPitch && B === cur.start;
+  const made = atStart && el > cur.start*60 && dueChange(r, el, lv) !== idx;
+  const from = made ? cur : cur.prevOn && atStart ? {on: cur.prevOn, half: cur.half} : prev;
+  const keep = atStart && !made && !cur.prevOn && (idx === 0 || isHalfStart(r, idx)) ? cur : from || cur;
+  // minutes, waits and spells so far; when planning from a five that came on at B, it counts as on the pitch now
+  // (a zero-length piece: whoever just came off starts a new spell if brought back)
+  const base = {played:{}, wait:{}, stint:{}}, histNow = from && from !== prev ? hist.concat([{on: from.on, len: 0}]) : hist;
+  players.forEach(p=>{ let pl=0, w=0, st=0;
+    histNow.forEach(x=>{ if(x.on.some(o=>o.id===p.id)){ pl+=x.len; st+=x.len; w=0; } else { w+=x.len; st=0; } });
+    base.played[p.id]=pl; base.wait[p.id]=w; base.stint[p.id]=st; });
   let units = null;
   if(r.units){
     const groupOf = {...r.units.groupOf};
@@ -1380,16 +1992,21 @@ function replan(ev){
   }
   const plan = planWithL(r.plan.L, r.plan.X || 2, pool.length, K);
   const core = generateCore({pool, shifts: rest, slots, plan, matchLen: r.matchLen, units, base,
-    prevOn: prev ? prev.on : null, prevHalf: prev ? prev.half : null,
-    mustInclude: onPitch ? prev.on.map(o=>o.id).filter(id=>id!==ev.id) : [], diffHalf: B===0 && r.settings.diffHalf!==false});
+    prevOn: from ? from.on : null, prevHalf: from ? from.half : null,
+    mustInclude: onPitch ? keep.on.map(o=>o.id).filter(id=>id!==ev.id) : [], diffHalf: B===0 && r.settings.diffHalf!==false});
+  if(from && from !== prev) core.shifts[0].prevOn = from.on;      // the change into this shift starts from that five
   const shifts = hist.concat(core.shifts);
   players.forEach(p=>{ p.mins = shifts.reduce((a,x)=>a+(x.on.some(o=>o.id===p.id)?x.len:0),0); if(core.target[p.id]!==undefined) p.target = core.target[p.id]; });
   const text = ev.type==="in" ? `${name} arrived and joins the rotation` : onPitch ? `${name} off (injury), plan redone` : `${name} left the match`;
   state.result = {...r, shifts, players, units: units || r.units, plan: {...r.plan, ...plan}, events: (r.events||[]).concat([{at:B, text}])};
-  save(); liveKey = ""; $("#lvPick").hidden = true; renderLive();
+  if(onPitch){ lv.ackAt = Math.min(lv.ackAt, B - 1); lv.alertAt = -1; lv.alertCount = 0; }   // the replacement shows as "Change now", even when B is the shift's start
+  lv.touchedAt = Date.now();
+  save(); liveKey = ""; closePicker();
   toast(onPitch ? `Plan redone. Bring someone on for ${name} now.` : "Plan redone for the rest of the match.");
+  liveStep();
 }
 
+function closePicker(){ $("#lvPick").hidden = true; overlayClosed("pick"); }
 function showPicker(type){
   const r = state.result; if(!r) return;
   const box = $("#lvPick");
@@ -1407,33 +2024,153 @@ function showPicker(type){
     list.length ? list.map(p=>`<button class="chip" data-pick="${p.id}" aria-pressed="false"><span class="n">${esc(p.num)}</span>${esc(p.name)}</button>`).join("") : `<p class="hint">Nobody to choose.</p>`
   }</div><div class="lv-actions"><button class="ghost" id="lvPickClose">Cancel</button></div>`;
   box.hidden = false; box.dataset.type = type;
-  box.scrollIntoView({block:"nearest"});
-  $("#lvPickClose").onclick = ()=>{ box.hidden = true; };
+  overlayOpened("pick");
+  if(box.scrollIntoView) box.scrollIntoView({block:"nearest"});
+  $("#lvPickClose").onclick = closePicker;
 }
 $("#lvPick").addEventListener("click", async e=>{
   const b = e.target.closest("[data-pick]"); if(!b) return;
-  const type = $("#lvPick").dataset.type, p = byId(b.dataset.pick);
+  const type = $("#lvPick").dataset.type, r = state.result;
+  const p = byId(b.dataset.pick) || (r && r.players.find(x=>x.id===b.dataset.pick));   // removed from the squad mid-match
+  if(!p) return;
   const msg = type==="out" ? `${p.name} is out for the rest of the match? The plan will be redone from now.` : `${p.name} arrived? They join the rotation from the next change.`;
   if(await ask(msg, type==="out" ? "Yes, re-plan" : "Yes, add them")) replan({type, id: p.id});
 });
-$("#lvGo").onclick = ()=>{ setRunning(!liveState().running); };
+$("#lvGo").onclick = ()=>{
+  if(liveState().running){ setRunning(false); return; }
+  setRunning(true);                                                // sets the "playback" audio session (sound on)
+  if(soundOn()) audioUnlock().then(() => liveStep());              // Kick off / Resume is the tap that unlocks sound
+};
 $("#lvMinus").onclick = ()=> adjustClock(-60);
 $("#lvPlus").onclick = ()=> adjustClock(60);
 $("#lvInjury").onclick = ()=> showPicker("out");
 $("#lvLate").onclick = ()=> showPicker("in");
-$("#lvReset").onclick = async ()=>{ if(await ask("Reset the match clock to 00:00? Plan changes made during the match are kept.", "Reset clock")){ state.live = null; keepAwake(false); save(); liveKey=""; renderLive(); } };
+$("#lvReset").onclick = async ()=>{ if(await ask("Reset the match clock to 00:00? Plan changes made during the match are kept.", "Reset clock")){ state.live = null; keepAwake(false); audioMatchMode(false); save(); liveKey=""; liveStep(); } };
 
-/* ---------- Tabs ---------- */
-document.querySelectorAll("[data-tab]").forEach(b=> b.onclick = ()=>{
-  const t = b.dataset.tab;
-  document.querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-selected", x===b));
+/* ---------- Tabs and the back button ---------- */
+function showTab(t){
+  document.querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-selected", String(x.dataset.tab===t)));
   $("#tab-match").hidden = t!=="match"; $("#tab-squad").hidden = t!=="squad"; $("#tab-live").hidden = t!=="live";
-  if(t==="squad") renderSquad(); else if(t==="live"){ liveKey=""; renderLive(); } else { renderMatch(); }
-  window.scrollTo(0,0);
+  $("#lvPick").hidden = true;
+  if(t==="squad") renderSquad(); else if(t==="live"){ liveKey=""; renderLive(); renderLiveStatus(); } else { renderMatch(); }
+  renderBanner();
+  try{ window.scrollTo(0,0); }catch(e){}
+}
+function goTab(t){
+  if(openOverlays.size){ closeAllOverlays(); swallowPop++; pendingTab = t; history.back(); return; }
+  const cur = currentTab(); if(t === cur) return;
+  if(t === "match"){ swallowPop++; history.back(); }          // back to the base entry
+  else if(cur === "match") history.pushState({tab:t}, "");
+  else history.replaceState({tab:t}, "");
+  showTab(t);
+}
+addEventListener("popstate", e=>{
+  if(swallowPop){ swallowPop--; if(pendingTab){ const t = pendingTab; pendingTab = null; goTab(t); } return; }
+  if(openOverlays.size){ closeAllOverlays(); return; }        // Back closed them; the modal entry is already gone
+  showTab((e.state && e.state.tab) || "match");
+});
+document.querySelectorAll("[data-tab]").forEach(b=> b.onclick = ()=> goTab(b.dataset.tab));
+
+/* ---------- Install hint ---------- */
+let deferredInstall = null;
+function renderInstallHint(){
+  const box = $("#installHint");
+  let html = "";
+  if(!isStandalone() && !state.ui.installDismissed){
+    if(isIOS()) html = `Use it as an app: in <b>Safari</b>, tap <b>Share</b> then <b>Add to Home Screen</b>. Open the app once with signal. The squad saved here doesn't move into the app by itself: use <b>Back up squad</b> in the Squad tab.`;
+    else if(deferredInstall) html = `Install the app on this phone so it works offline. <button type="button" class="btn solid" id="installBtn">Install</button>`;
+    else if(isAndroidChrome()) html = `Chrome menu <b>⋮</b> → <b>Add to Home screen</b> to use it as an app.`;
+  }
+  box.hidden = !html;
+  box.innerHTML = html ? `<p>${html}</p><button type="button" class="del" id="installX" aria-label="Hide this tip">×</button>` : "";
+}
+$("#installHint").addEventListener("click", e=>{
+  if(e.target.closest("#installX")){ state.ui.installDismissed = true; save(); renderInstallHint(); }
+  else if(e.target.closest("#installBtn") && deferredInstall){
+    const d = deferredInstall; deferredInstall = null;
+    try{ d.prompt(); }catch(err){}
+    renderInstallHint();
+  }
+});
+addEventListener("beforeinstallprompt", e=>{ e.preventDefault(); deferredInstall = e; renderInstallHint(); });
+addEventListener("appinstalled", ()=>{ deferredInstall = null; state.ui.installDismissed = true; save(); renderInstallHint(); });
+
+/* ---------- Service worker and updates (never reload by itself) ---------- */
+let swReg = null, updateReady = false, reloading = false, lastUpdateCheck = 0;
+function reloadForUpdate(){
+  reloading = true;
+  const activate = () => {
+    const w = swReg && (swReg.waiting || swReg.installing);   // a new worker (cached files changed): activate it, then reload
+    if(w){ try{ w.postMessage("skipWaiting"); }catch(e){} setTimeout(() => location.reload(), 3000); }   // controllerchange reloads sooner
+    else location.reload();
+  };
+  // the page may know about the update before the browser has checked sw.js: check now (at most 2 s), so one tap is enough
+  if(swReg && !swReg.waiting && !swReg.installing){ Promise.race([swReg.update().catch(()=>{}), new Promise(r => setTimeout(r, 2000))]).then(activate); }
+  else activate();
+}
+function registerWorker(){
+  if(location.protocol === "file:" || !("serviceWorker" in navigator)) return;
+  try{
+    navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"}).then(reg => {
+      swReg = reg;
+      const markWaiting = w => { if(w && navigator.serviceWorker.controller){ updateReady = true; renderBanner(); } };
+      markWaiting(reg.waiting);
+      reg.addEventListener("updatefound", () => { const w = reg.installing;
+        if(w) w.addEventListener("statechange", () => { if(w.state === "installed") markWaiting(w); }); });
+    }).catch(() => {});
+    const loadedAt = (window.performance && (performance.timeOrigin || (performance.timing && performance.timing.navigationStart))) || 0;
+    navigator.serviceWorker.addEventListener("message", e => {
+      const d = e.data;
+      if(!d || d.type !== "update-ready") return;
+      if(d.storedAt && loadedAt && d.storedAt < loadedAt) return;   // this page already is that version
+      updateReady = true; renderBanner();
+    });
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if(reloading) location.reload(); });
+  }catch(e){}
+}
+function checkForUpdate(){
+  if(inMatch()) return;
+  if(Date.now() - lastUpdateCheck <= 30*60*1000) return;
+  lastUpdateCheck = Date.now();
+  if(swReg){ try{ swReg.update().catch(()=>{}); }catch(e){} }
+  if(swReg && window.fetch){ try{ fetch("./index.html", {cache:"no-cache"}).catch(()=>{}); }catch(e){} }   // the worker revalidates its stored page
+}
+document.addEventListener("visibilitychange", ()=>{
+  if(document.hidden) return;
+  settleOldMatch();
+  const lv = state.live;
+  if(wantAwake(lv)) keepAwake(true);                                // the browser drops the lock while hidden
+  if(lv && (lv.running || pauseBeepPending(lv)) && soundOn() && actx && actx.state !== "running"){ try{ actx.resume(); }catch(e){} }   // may need a tap: onGesture covers it
+  liveStep();
+  checkForUpdate();
 });
 
 /* ---------- Init ---------- */
-renderSettings(); renderMatch();
+renderSettings(); renderSoundControls(); renderInstallHint();
+{
+  // Resume mid-match: open on Live with the clock at the right time. A match left for more than
+  // 3 hours is settled quietly (no toast, no beep) and the app opens on Match.
+  settleOldMatch();
+  const midMatch = inMatch(), lv0 = state.live;
+  // A reload (or a phone restoring a discarded tab) keeps the history: reuse our entries instead of adding more.
+  let h0 = null; try{ h0 = history.state; }catch(e){}
+  const ours = !!(h0 && ["match","squad","live"].includes(h0.tab));
+  try{
+    if(ours && h0.modal){                     // a box was open: step back off its entry, then land on the right tab
+      showTab(h0.tab); swallowPop++; pendingTab = midMatch ? "live" : h0.tab; history.back();
+    } else if(ours && h0.tab !== "match"){    // already on the Squad/Live entry above Match
+      const t = midMatch ? "live" : h0.tab; history.replaceState({tab:t}, ""); showTab(t);
+    } else {
+      history.replaceState({tab:"match"}, "");
+      if(midMatch){ history.pushState({tab:"live"}, ""); showTab("live"); } else showTab("match");
+    }
+  }catch(e){ showTab(midMatch ? "live" : "match"); }
+  if(wantAwake(lv0)) keepAwake(true);
+  if(lv0 && lv0.running && soundOn()) audioMatchMode(true);
+}
+liveStep();
+setInterval(liveStep, 500);
+registerWorker();
 })();
 </script>
 </body>

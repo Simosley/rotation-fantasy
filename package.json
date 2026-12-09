@@ -4,7 +4,8 @@
   "description": "Substitution planner for a 6-a-side football team",
   "type": "module",
   "scripts": {
-    "test": "node tests/check.mjs"
+    "test": "node tests/check.mjs",
+    "check:phone": "node tests/phone.mjs"
   },
   "devDependencies": {
     "jsdom": "^26.0.0"

@@ -6,8 +6,9 @@ Handoff notes for the 6-a-side substitution planner. Read this first in any new 
 
 - One self-contained web page: `index.html` (all HTML, CSS and JavaScript in one file; it was called `rotation.html` before).
 - Plans substitutions for an amateur 6-a-side team: 5 outfield players rotate, 1 keeper.
-- Currently published as a claude.ai artifact (version 11). Plan: host it on GitHub Pages as `index.html`.
-- Everything the coach saves (squad, settings, last plan, live clock) lives in the phone's browser storage under the key `sixaside-rotation-v2`. **Changing that key, or the web address, wipes everyone's saved data.**
+- Hosted on GitHub Pages at **https://simosley.github.io/rotation-fantasy/** (repo `Simosley/rotation-fantasy`, branch `main`, root folder). It used to be a claude.ai artifact (version 11); squad edits made there are re-entered by hand (different address).
+- A phone app: installs to the home screen, works offline (service worker `sw.js`), fonts and icons are stored with it. No backend, no login.
+- Everything the coach saves (squad, settings, last plan, live clock) lives in the phone's browser storage under the key `sixaside-rotation-v2`. **Changing that key, or the web address, wipes everyone's saved data.** Backup / Restore (a `ROTA1:…` text line) moves the squad between phones.
 
 ## Team rules and decisions
 
@@ -62,8 +63,14 @@ Why: squad size fixes the on/off ratio (5 on for every R off). Settings only dec
 - **Results:** a pitch card per shift with "⬆ X for ⬇ Y" changes and position moves, playing-time table, Shuffle again, Copy for group chat (lineup, changes, bench per interval, minutes).
 - **Settings:** half length, changes Auto/Fixed, change interval, max changes at once (Auto/1/2/3), rotation style (Flexible / Units, fixed order), different second-half five, formation.
 - **Units, fixed order:** a defence group and an attack group; in each group, the longest on comes off and the longest waiting comes on. Groups are balanced by priority weight and kept small enough for short waits.
-- **Live tab:** match clock (Kick off / Pause / ±1'), auto-pause at half-time and full time, next-change card with countdown ("Change now" in yellow), current five on a pitch, bench with "on at" times, minutes so far, Injury / leaving and Late arrival (re-plans the rest of the match from the current minute), screen kept awake while running, vibration on Android.
-- **Squad tab:** edit names, numbers, main and extra positions, priority (More / Normal / Less), add/remove players, reset to default.
+- **Live tab:** match clock (Kick off / Pause / ±1'), auto-pause at half-time and full time, next-change card with countdown, current five on a pitch, bench with "on at" times, minutes so far, Injury / leaving and Late arrival (re-plans the rest of the match from the current minute, from the five really on the pitch), screen kept awake while running and through half-time.
+- **Change alerts (work on iPhone):** beeps through Web Audio (unlocked by Kick off or any tap): three beeps when a change is due, repeated every 30 s until **Done** (3 repeats at most, none in a shift's last 40 s), one short beep 30 s before, two long beeps at half-time and full time (if they couldn't play, a tap within a minute plays them). The "Change now" card flashes and stays until Done (a newer change replaces it; never after full time); an injury re-plan shows its replacement as "Change now", also in the first minute of the match or of a shift. Vibration on Android. On iOS 17+ the beeps play with the silent switch on (only during a match, and only with Sound alerts On).
+- **Live status row** (under the change card, so Done stays on screen on small phones): Sound on/off, Test sound, and whether the screen is being kept awake ("This phone may lock its screen… Set Auto-Lock to Never").
+- **Works from any tab:** clock, half-time pause and alerts keep running on Match/Squad; a header banner shows "Change now · Open Live", "Half-time · See changes", or the clock and next change.
+- **Resume mid-match:** reopening the app during a match opens Live at the right time (a reload adds no Back steps); a match left for more than 3 hours is settled quietly, also when the app was kept in memory.
+- **Settings:** also Sound alerts On/Off (never marks the plan out of date) with Test sound, and the app version.
+- **Squad tab:** edit names, numbers, main and extra positions, priority (More / Normal / Less), add/remove players, reset to default, **Back up squad** / **Restore from backup** (the preview says if a player was left out or changed).
+- **Phone app:** install hint on Match (iPhone: Safari → Share → Add to Home Screen; Android Chrome: Install button), offline, "New version ready · Reload" banner after an update (never during a match, half-time included), Share button for the plan, Android Back button (closes boxes, then goes to Match, then leaves), "Working…" while planning, 44-px tap targets, 16-px inputs, smaller header on phones, long names wrap in pitch tokens.
 
 ## How the planner works (for future code changes)
 
@@ -80,6 +87,29 @@ Why: squad size fixes the on/off ratio (5 on for every R off). Settings only dec
 - Unequal minutes between equal players (25' vs 35') → fairness rule strengthened.
 - Short 3–4 minute cameos → minimum spell of 5 minutes.
 - Pop-up confirmations silently blocked in the claude.ai page (Injury, Late arrival, Reset clock, removing a player did nothing) → in-page confirmation box.
+- "Change now" showed for only 45 seconds with vibration as the only alert (nothing on iPhone) → beeps, flashing card, stays until Done.
+- Page blank on a slow connection (Google Fonts) and no offline use → fonts stored with the app, service worker.
+- "Copied" shown even when copying failed → says Copied only when it worked, otherwise a box to copy by hand.
+- Clock and half-time pause only ran while the Live tab was open → they run on every tab.
+- Two overlapping screen-awake requests could leave a lock held → one request at a time; the Live tab says when the screen can't be kept awake.
+- Injury in the very first minute of the match crashed the re-plan → fixed.
+- Tabs overlapped at 150% text size → they wrap.
+- Code review 01-04 (December 2026):
+  - Injury in the first minute of a shift (0:30, 25:30, or after Done): no "Change now", or a card that brought on a player already on the pitch → the shift keeps the five really on the pitch (`prevOn`) and is planned from it; the card shows exactly the replacement, the results card and group-chat text show the planned change, the injury, then the replacement.
+  - Half-time / full-time beep lost when sound wasn't unlocked yet → a tap within a minute plays it.
+  - "Change now" and Done below the fold on a 320 × 568 phone → status row moved under the card; volume hint hidden while the clock runs.
+  - "Match settings" was a 32-px tap target → 44 px.
+  - Each reload on Live added a Back step → init reuses the history entry.
+  - "A live match is in progress" asked a week after full time → only during a match (`inMatch()`); the update banner also waits for the whole match.
+  - The service worker answered every address in the folder with the app → only the app's own address.
+  - Injury picker crashed for a player removed from the squad mid-match; the re-plan dropped such players → they stay in the plan.
+  - Restore froze on a long pasted message; players without a name were dropped silently → quick, and the preview says what was left out or changed.
+  - A sound unlock that never finished on iPhone was retried on the same dead context → given 800 ms, then a new one.
+  - An old match kept in memory (home-screen app) beeped at half-time days later → settled when the app is shown again.
+  - Sound alerts Off still paused the coach's music → the app leaves the phone's audio alone.
+  - Screen could lock during half-time → kept awake until "Start 2nd half".
+  - Max changes "2 players" turned back into Auto after a reload → kept.
+  - "Make lineups" failing showed nothing → "Couldn't make lineups. Try again."
 
 ## Mobile review (December 2026)
 
@@ -93,27 +123,29 @@ Tested on emulated iPhone SE, iPhone 13, Pixel 7, Galaxy; reviewed by a second m
 
 ## To do (priority order)
 
-1. **Offline mode:** add `sw.js` (service worker) that caches `index.html`, the manifest and icons, so the app opens at a pitch with no signal.
-2. **Installable app:** `manifest.webmanifest` (name, short_name, start_url, display standalone, theme and background colours, 192 and 512 px icons, one maskable), `apple-touch-icon` 180 px, `<meta name="theme-color">`.
-3. **Change alerts for iPhone:** sound beep via Web Audio (unlocked by the Kick off tap), full-card flash; keep "Change now" until tapped Done.
-4. **Resume mid-match:** on load, if the live clock is running, open the Live tab and re-acquire the screen-awake lock (retry on first tap).
-5. **Phone fixes:** inputs/selects at 16 px (stops iPhone zoom), tap targets ≥ 44 px, smaller header on phones, notch padding in landscape (`max(16px, env(safe-area-inset-left))`), wrap the clock buttons and tabs at 150% text size.
-6. **Fonts:** drop Google Fonts or self-host them, so a slow connection doesn't leave the page blank.
-7. **Feedback while planning:** button shows "Working…" and the planner runs after a short delay.
-8. **Share button:** `navigator.share()` to send the plan to Viber/WhatsApp; squad backup and restore as text.
-9. **Android back button:** `history.pushState` on tab change, handle `popstate`.
-10. Smaller: copy fallback says "Copied" even when it failed; `lang` attribute; long names are cut off in pitch tokens.
+1. **Before the first match, on the coach's phones (device checks):**
+   - iPhone: Test sound with the silent switch on; a due change beeps after unlocking the phone (at once or on the first tap); the screen stays on, also through half-time (iOS 18.4+ for the home-screen app); the installed app opens in airplane mode; with Sound alerts Off, music keeps playing through Kick off; sound comes back on the next tap after a call or the lock screen.
+   - Send a backup through Viber and WhatsApp and Restore it on the other phone, before telling the coach to use Backup (both apps treat `_text_` as italics; if it breaks, switch to base32 under a new `ROTA2:` prefix).
+   - Android: the hardware Back button (closes boxes, then Match, then leaves), Install, Share.
+   These were only checked in desktop Chrome and a simulated browser.
+2. **Unit-test `sw.js`** in Node's `vm` with fake `caches`, `fetch` and `clients` (the update path is only checked by hand / with Playwright today).
+3. **Automate the update flow in `tests/phone.mjs`:** serve a copy (not the repository), edit it, reload, expect "New version ready", tap Reload, see the new version; then the same with a new `ASSETS_HASH` (a new worker). About 30 lines.
+4. **Time limit on the worker's background page check** (`pageSWR` in `sw.js`, `AbortController`, about 10 s): on one bar of signal the fetch event can stay alive for minutes, which holds up a new worker.
+5. **Beeps with the iPhone locked (experiment, needs a real iPhone):** schedule the coming change beeps on the audio clock at Kick off with the `"playback"` audio session and see whether they still play when the phone is locked.
+6. **Landscape:** at 568 × 320 the "Change now" card starts on screen but Done needs a short scroll (the header takes ~90 px). A compact header for short screens would help if the coach holds the phone sideways.
 
-## Hosting plan
+## Hosting and installing
 
-- Free host with HTTPS: **GitHub Pages** (repository with `index.html`, Settings → Pages) or Cloudflare Pages. Netlify Drop is quick but unclaimed drops are temporary.
-- Pick the final address once and keep it: saved data belongs to the address.
-- iPhone: Safari → Share → Add to Home Screen. Android: Chrome → ⋮ → Install / Add to Home screen.
-- After each update, open the app once with signal so the offline copy refreshes.
+- Address: **https://simosley.github.io/rotation-fantasy/** (GitHub Pages, `main` branch, root folder). Never change it: saved data belongs to the address.
+- **iPhone:** open the link in Safari → Share → Add to Home Screen → **open the installed app once with signal** (it has its own storage and offline copy) → set up the squad there, or use Back up squad in Safari and Restore in the app → test in airplane mode from the home-screen icon.
+- **Android:** open in Chrome → Install (button on the Match tab, or ⋮ → Add to Home screen) → open once with signal → airplane-mode test.
+- After each update, open the app once with signal: the next start shows "New version ready · Reload". Releasing: bump `APP_VERSION`; if icons, fonts or the manifest changed, put the `ASSETS_HASH` that `npm test` prints into `sw.js`.
 
 ## How it was tested
 
-- `npm test` runs `tests/check.mjs`: 12 scenarios (6–11 outfield players, units mode, second-half keeper, must-start players, live injury and late arrival) and checks every team rule. Deliberately breaking the one-defender rule makes it fail, so it does catch regressions.
+- `npm test` runs `tests/check.mjs`: 12 planner scenarios (6–11 outfield players, units mode, second-half keeper, must-start players, live injury and late arrival) that check every team rule, plus the phone-app checks: offline file list and `ASSETS_HASH`, manifest and icon sizes, no other websites, no `alert/confirm/prompt`, old saved data, change alerts with a fake clock and a fake AudioContext (warning, 3 beeps, repeats, no repeat in a shift's last 40 s, Done, locked sound, Test sound, other tabs, half-time and full-time beeps, half-time changes not raised again, re-plans in the first minute of the match, of the second half and after Done, with the results card and group-chat text, clock moved back, sound off, hidden page, a missed half-time beep played on a tap), resume, pausing, old matches (at load, restarted, kept in memory), the update banner (fake service worker), screen wake lock (fake), the back button (also after a reload and with the picker open), Backup/Restore (names escaped, empty and long names, keepers, size limits, a long message), settings kept across reloads, a player removed mid-match, the install hint, copy fallback, Share, "Working…" and a planner error. 29 deliberate breaks of `index.html` (the 15 the 01-04 review found unnoticed, the first-minute re-plan, the missed half-time beep, history after a reload, the finished-match question, "2 players", and 9 more) each make it fail.
+- `npm run check:phone` runs `tests/phone.mjs` in headless Chrome at 320 × 568, 320/375/412 px, 375 px in dark mode and 568 × 320 landscape (Match, Squad, Restore box, Live, Change now, banner, 150% text): no sideways scrolling, 44-px tap targets (summaries included), 16-px inputs, Done on screen without scrolling in portrait, no console errors, service worker scope `/rotation-fantasy/`, no requests to other websites. Screenshots in `tests/screens/`.
+- December 2026, desktop Chrome via Playwright at `http://localhost:8099/rotation-fantasy/`: service worker installs with the right scope; offline reload works (fonts, Make lineups); manifest has no errors and Chrome reports it installable; an edit to `index.html` shows "New version ready", Reload shows it, no banner while the clock runs; a changed cached file installs a new worker that one Reload tap activates.
 - Earlier simulations in Node with jsdom: generate plans for 6–13 outfield players, many runs each, measuring minutes per group, longest wait, changes per switch, two-defender changes, short spells and position moves.
 - Phone emulation in Playwright (Chromium) for layout, tap sizes and speed.
 - The claude.ai viewer check for pop-ups, copying, storage and screen-awake.
