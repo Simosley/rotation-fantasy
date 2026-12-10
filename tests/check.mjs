@@ -29,18 +29,31 @@ const LIVE_KEYS = ["elapsed", "running", "startedAt", "second", "buzzed", "ackAt
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const flush = () => wait(0);
 
+// navigator.audioSession whose type keeps every value it was set to (.history): a give-back in between shows
+function sessionWithHistory() {
+  let type = "auto"; const s = { history: [] };
+  Object.defineProperty(s, "type", { get: () => type, set: v => { type = v; s.history.push(v); }, enumerable: true });
+  return s;
+}
 /* A page in jsdom. Everything the page script needs at load is stubbed in beforeParse, before it runs:
    matchMedia, scrolling, rAF, TextEncoder/Decoder, a fake clock (window.Date.now), a fake AudioContext that
    starts "suspended" like a real one, vibrate, clipboard, share, execCommand, navigator.audioSession,
    a switchable document.hidden, and on request a fake service worker, a fake screen wake lock,
-   another user agent and history entries left by an earlier load (a reload keeps them). */
+   another user agent and history entries left by an earlier load (a reload keeps them).
+   Audio fakes: the context's currentTime follows the fake clock while it is "running"; oscillators record
+   {hz, type, start, stop, at} (page.osc), gains their ramps (page.gains), every node what it is connected to.
+   A fake Audio element (page.audios; play() resolves, or rejects when page.audioPlay = "reject"),
+   URL.createObjectURL keeping the blob (page.blobs) and revokeObjectURL recording the URL (page.revoked),
+   navigator.mediaSession and MediaMetadata. audio:false = no AudioContext. sw:"waiting" = a worker waiting.
+   navigator.audioSession.type keeps a history of the values set (page.audioSession.history). */
 function openPage({ seed, audioPending = false, clipboard = true, share = false, execCommandResult = true, now,
-  sw = false, wakeLock = null, ua = null, history = null } = {}) {
+  sw = false, wakeLock = null, ua = null, history = null, audio = true, audioPlay = "resolve" } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on("jsdomError", e => errors.push("jsdom: " + (e && e.message || e)));
   const page = { now: now ?? Date.now(), osc: [], vibrations: [], clipboardText: null, shared: [], audio: { pending: audioPending }, errors,
-    hidden: false, intervals: [], contexts: [], swListeners: {}, locks: [], audioSession: { type: "auto" } };
+    hidden: false, intervals: [], contexts: [], swListeners: {}, locks: [], audioSession: sessionWithHistory(),
+    gains: [], audios: [], blobs: [], revoked: [], audioPlay, mediaSession: { metadata: null, playbackState: "none" }, swPosted: [] };
   const dom = new JSDOM(HTML, {
     runScripts: "dangerously", url: "http://localhost/", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
@@ -57,8 +70,18 @@ function openPage({ seed, audioPending = false, clipboard = true, share = false,
       w.addEventListener("error", e => errors.push("page: " + e.message));
       w.TextEncoder = NodeTextEncoder; w.TextDecoder = NodeTextDecoder;
       w.Date.now = () => page.now;
+      const node = (kind, extra) => { const n = { kind, to: null, disconnected: false, connect(x) { n.to = x; return x; }, disconnect() { n.disconnected = true; }, ...extra }; return n; };
       class FakeAudioContext {
-        constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; page.contexts.push(this); }
+        constructor() { this._state = "suspended"; this._t = 0; this._since = page.now; this._l = []; this.destination = { kind: "destination" }; page.contexts.push(this); }
+        get state() { return this._state; }
+        set state(v) {                                    // the clock only moves while "running"
+          if (this._state === "running") this._t += (page.now - this._since) / 1000;
+          this._since = page.now; const changed = v !== this._state; this._state = v;
+          if (changed) this._l.slice().forEach(f => f({ type: "statechange", target: this }));
+        }
+        get currentTime() { return this._t + (this._state === "running" ? (page.now - this._since) / 1000 : 0); }
+        addEventListener(t, f) { if (t === "statechange") this._l.push(f); }
+        removeEventListener(t, f) { this._l = this._l.filter(x => x !== f); }
         resume() {
           if (page.audio.pending) return new Promise(() => {});           // stays pending (e.g. iPhone after the lock screen)
           return Promise.resolve().then(() => { if (this.state !== "closed") this.state = "running"; });
@@ -66,24 +89,56 @@ function openPage({ seed, audioPending = false, clipboard = true, share = false,
         suspend() { this.state = "suspended"; return Promise.resolve(); }
         close() { this.state = "closed"; return Promise.resolve(); }
         createBuffer() { return {}; }
-        createBufferSource() { return { buffer: null, connect() {}, start() {} }; }
-        createGain() { return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+        createBufferSource() { return node("source", { buffer: null, start() {} }); }
+        createGain() {
+          const g = node("gain"), ev = [];
+          g.events = ev;
+          g.gain = { value: 1, setValueAtTime(v, t) { ev.push(["set", v, t]); }, exponentialRampToValueAtTime(v, t) { ev.push(["exp", v, t]); },
+            linearRampToValueAtTime(v, t) { ev.push(["lin", v, t]); } };
+          page.gains.push(g); return g;
+        }
         createOscillator() {
-          const o = { type: "sine", frequency: { value: 440 }, connect() {}, stop() {},
-            start(t) { page.osc.push({ hz: o.frequency.value, type: o.type, start: t }); } };
+          const ctx = this, o = node("osc", { type: "sine", frequency: { value: 440 } });
+          o.start = t => { o.rec = { hz: o.frequency.value, type: o.type, start: t, stop: null, at: ctx.currentTime, node: o, ctx }; page.osc.push(o.rec); };
+          o.stop = t => { if (o.rec) o.rec.stop = t; };
           return o;
         }
       }
-      w.AudioContext = FakeAudioContext;
+      if (audio) w.AudioContext = FakeAudioContext;
+      class FakeAudio {
+        constructor(src) { this.src = src || ""; this.loop = false; this.paused = true; this.ended = false; this._ct = 0; this._since = page.now; this.error = null; this._l = {}; this.plays = 0; page.audios.push(this); }
+        get currentTime() { return this._ct + (this.paused ? 0 : (page.now - this._since) / 1000); }
+        set currentTime(v) { this._ct = v; this._since = page.now; }
+        addEventListener(t, f) { (this._l[t] ||= []).push(f); }
+        removeEventListener(t, f) { this._l[t] = (this._l[t] || []).filter(x => x !== f); }
+        fire(t) { (this._l[t] || []).slice().forEach(f => f({ type: t, target: this })); }
+        play() {
+          this.plays++;
+          if (page.audioPlay === "reject") return Promise.reject(new w.DOMException("not allowed", "NotAllowedError"));
+          this._since = page.now; this.paused = false; Promise.resolve().then(() => this.fire("playing")); return Promise.resolve();
+        }
+        pause() { if (!this.paused) { this._ct = this.currentTime; this.paused = true; this.fire("pause"); } }
+        removeAttribute(a) { if (a === "src") this.src = ""; }
+        load() {}
+      }
+      w.Audio = FakeAudio;
+      w.URL.createObjectURL = b => { page.blobs.push(b); return "blob:fake/" + page.blobs.length; };
+      w.URL.revokeObjectURL = u => { page.revoked.push(u); };
+      w.MediaMetadata = class { constructor(o) { Object.assign(this, o || {}); } };
       const def = (k, v) => Object.defineProperty(w.navigator, k, { value: v, configurable: true });
       def("vibrate", p => { page.vibrations.push(p); return true; });
       if (clipboard) def("clipboard", { writeText: t => { page.clipboardText = t; return Promise.resolve(); } });
       if (share) def("share", d => { page.shared.push(d); return Promise.resolve(); });
       def("audioSession", page.audioSession);
+      def("mediaSession", page.mediaSession);
       if (ua) def("userAgent", ua);
       if (sw) {
-        const reg = { waiting: null, installing: null, addEventListener() {}, update: () => Promise.resolve() };
-        def("serviceWorker", { controller: {}, register: () => Promise.resolve(reg), addEventListener: (t, f) => { page.swListeners[t] = f; } });
+        const worker = who => { const k = { state: who === "installing" ? "installing" : "installed", on: [], postMessage: m => page.swPosted.push([who, m]),
+          addEventListener(t, fn) { if (t === "statechange") k.on.push(fn); } }; return k; };
+        const reg = { waiting: sw === "waiting" ? worker("waiting") : null, installing: sw === "installing" ? worker("installing") : null,
+          addEventListener() {}, update: () => Promise.resolve() };
+        page.swReg = reg;
+        def("serviceWorker", { controller: worker("controller"), register: () => Promise.resolve(reg), addEventListener: (t, f) => { page.swListeners[t] = f; } });
       }
       if (wakeLock) def("wakeLock", { request: () => {
         if (wakeLock !== "grant") return Promise.reject(new Error("NotAllowedError"));
@@ -104,6 +159,10 @@ function openPage({ seed, audioPending = false, clipboard = true, share = false,
     swMessage(data) { page.swListeners.message && page.swListeners.message({ data }); },
     heldLocks: () => page.locks.filter(l => !l.released).length,
     beeps: hz => page.osc.filter(o => o.hz === hz).length,
+    // an oscillator still reaches the speaker: no node on its way to the destination is disconnected
+    audible: rec => { let n = rec.node; while (n && n.kind !== "destination") { if (n.disconnected) return false; n = n.to; } return !!n; },
+    // read a Blob made in the page (jsdom has no Blob.arrayBuffer)
+    blobBytes: b => new Promise((ok, bad) => { const fr = new w.FileReader(); fr.onload = () => ok(new Uint8Array(fr.result)); fr.onerror = bad; fr.readAsArrayBuffer(b); }),
     tab: () => ["match", "squad", "live"].find(t => !w.document.querySelector("#tab-" + t).hidden),
   });
   return page;
@@ -380,6 +439,7 @@ await test("old saved data loads", async () => {
   const s2 = stored(page.w);
   check(name, s2.settings.sound === true, "settings.sound did not default to true");
   check(name, s2.ui && s2.ui.installDismissed === false, "ui.installDismissed did not default to false");
+  check(name, s2.ui && isDeepStrictEqual(s2.ui.lockTest, {}), `ui.lockTest did not default to {}: ${JSON.stringify(s2.ui && s2.ui.lockTest)}`);
   check(name, s2.live && LIVE_KEYS.every(k => k in s2.live), `state.live is missing ${LIVE_KEYS.filter(k => !(k in (s2.live || {}))).join(", ")}`);
   check(name, isDeepStrictEqual(s2.squad, s.squad), "the squad changed while loading");
   return page;
@@ -444,6 +504,52 @@ await test("test sound", async () => {
   page.$("#testSound").click();
   await flush(); await flush();
   check(name, page.beeps(2600) === 3, `Test sound played ${page.beeps(2600)} beeps on the first tap, expected 3`);
+  return page;
+});
+
+// The match alerts' sound, pinned (spec 02, written before beep() was refactored): times, pitches, gains, wiring
+const PINNED = {            // [offset s, length s, Hz, gain], square waves, starting 0.02 s after the call
+  change: [[0, 0.18, 2600, 0.6], [0.28, 0.18, 2600, 0.6], [0.56, 0.18, 2600, 0.6]],
+  warn: [[0, 0.12, 2000, 0.35]],
+  half: [[0, 0.6, 2000, 0.6], [0.8, 0.6, 2000, 0.6]],
+};
+const near = (a, b, eps = 1e-6) => typeof a === "number" && Math.abs(a - b) <= eps;
+// the oscillators one pattern made; t0 = when the pattern starts (default: 0.02 s after the call)
+function checkPattern(name, page, kind, recs, t0) {
+  const pin = PINNED[kind];
+  if (recs.length !== pin.length) { fail(name, `${kind}: ${recs.length} oscillators, expected ${pin.length}`); return; }
+  if (t0 === undefined) t0 = recs[0].at + 0.02;
+  pin.forEach(([o, len, hz, g], i) => {
+    const r = recs[i], gain = r.node.to;
+    check(name, r.type === "square" && r.hz === hz, `${kind} tone ${i}: ${r.type} ${r.hz} Hz, expected square ${hz} Hz`);
+    check(name, near(r.start, t0 + o) && near(r.stop, t0 + o + len + 0.05), `${kind} tone ${i}: start ${r.start}, stop ${r.stop}, expected ${t0 + o}, ${t0 + o + len + 0.05}`);
+    const ev = gain && gain.events || [], want = [["set", 0.0001, t0 + o], ["exp", g, t0 + o + 0.01], ["exp", 0.0001, t0 + o + len]];
+    check(name, ev.length === 3 && want.every((w, k) => ev[k][0] === w[0] && near(ev[k][1], w[1]) && near(ev[k][2], w[2])),
+      `${kind} tone ${i}: gain ramps ${JSON.stringify(ev)}, expected ${JSON.stringify(want)}`);
+  });
+}
+await test("beep patterns (pinned)", async () => {
+  const name = "beep patterns (pinned)";
+  const page = await livePage(name);
+  page.advance(1234);
+  page.$("#testSound").click(); await flush(); await flush();
+  const ctx = page.contexts[0];
+  const ch = page.osc.slice();
+  checkPattern(name, page, "change", ch);
+  check(name, ch.every(r => r.node.to && r.node.to.kind === "gain" && r.node.to.to === ctx.destination), "Test sound's tones aren't wired oscillator → gain → speaker");
+  await kickOff(page);
+  const r = stored(page.w).result, first = r.shifts[changeStarts(r)[0]].start, hs = halfSecOf(r);
+  page.advance(3000); page.tick();                              // the context clock has moved on
+  let n = page.osc.length;
+  goTo(page, first * 60 - 30);
+  checkPattern(name, page, "warn", page.osc.slice(n));
+  check(name, page.osc.length > n && near(page.osc[n].at, ctx.currentTime, 1e-3) && page.osc[n].at > 1, "the warning isn't scheduled from the context's current time");
+  goTo(page, first * 60 + 1);
+  page.$("#lvDone").click();
+  n = page.osc.length;
+  goTo(page, hs + 1);
+  checkPattern(name, page, "half", page.osc.slice(n));
+  check(name, page.osc.slice(n).every(r => page.audible(r)), "the half-time beeps aren't connected to the speaker");
   return page;
 });
 
@@ -1134,6 +1240,439 @@ await test("planner error", async () => {
   page.$("#generate").click(); await wait(20);
   check(name, /Couldn't make lineups/.test(page.$("#error").textContent), `no message when planning fails: "${page.$("#error").textContent}"`);
   check(name, !page.$("#generate").disabled, "Make lineups stays disabled after a failure");
+  return page;
+});
+
+/* ---------- 6. Spec 02: the Reload tap, and the locked-screen sound test ---------- */
+// Reload on the update banner: "dropChecks" to the old worker first, then "skipWaiting"; "Updating…"; a second tap does nothing
+await test("update: Reload tap", async () => {
+  const name = "update: Reload tap";
+  const page = openPage({ sw: "waiting" }); await wait(20);
+  checkInit(name, page);
+  page.tick();
+  const btn = page.$("#banner button");
+  check(name, !page.$("#banner").hidden && /New version ready/.test(page.$("#banner").textContent), `no update banner with a worker waiting: "${page.$("#banner").textContent}"`);
+  if (btn) btn.click();
+  await flush();
+  check(name, JSON.stringify(page.swPosted) === JSON.stringify([["controller", "dropChecks"], ["waiting", "skipWaiting"]]),
+    `messages after the tap: ${JSON.stringify(page.swPosted)}, expected dropChecks to the controller, then skipWaiting to the waiting worker`);
+  check(name, /Updating…/.test(page.$("#banner").textContent) && hasClass(page.$("#banner"), "update"), `the banner doesn't say Updating…: "${page.$("#banner").textContent}"`);
+  page.tick();
+  if (page.$("#banner button")) page.$("#banner button").click();
+  await flush();
+  check(name, page.swPosted.length === 2, `a second tap sent more messages: ${JSON.stringify(page.swPosted)}`);
+  check(name, /UPDATE_FALLBACK_MS = 12000/.test(HTML) && /setTimeout\(reloadNow, UPDATE_FALLBACK_MS\)/.test(HTML), "the fallback reload doesn't wait UPDATE_FALLBACK_MS (12 s)");
+  reportErrors(name, page); page.close();
+  // a worker already installing when register() resolved gets its banner too
+  const inst = openPage({ sw: "installing" }); await wait(20);
+  const w = inst.swReg.installing;
+  check(name, w && w.on.length === 1, "no statechange listener on a worker that was installing when register() resolved");
+  if (w) { w.state = "installed"; w.on.forEach(fn => fn()); }
+  inst.tick();
+  check(name, /New version ready/.test(inst.$("#banner").textContent), "no update banner after the installing worker installed");
+  return inst;
+});
+
+// Reload tap, then Kick off before the new worker takes over: no reload into the match, and the 12-s fallback is
+// cancelled, so after Reset clock nothing reloads by itself (review 02-04 G4). jsdom reports any reload as an error.
+await test("update: no reload into a match", async () => {
+  const name = "update: no reload into a match";
+  const page = await livePage(name, { sw: "waiting" }); await wait(10);
+  const fallbacks = [], realST = page.w.setTimeout, realCT = page.w.clearTimeout;   // hold the page's 12-s fallback timer
+  page.w.setTimeout = (fn, ms, ...a) => { if (ms === 12000) { const f = { fn, cleared: false }; fallbacks.push(f); return f; } return realST.call(page.w, fn, ms, ...a); };
+  page.w.clearTimeout = id => { const f = fallbacks.find(x => x === id); if (f) f.cleared = true; else realCT.call(page.w, id); };
+  page.tick();
+  check(name, /New version ready/.test(page.$("#banner").textContent), `no update banner before the match: "${page.$("#banner").textContent}"`);
+  if (page.$("#banner button")) page.$("#banner button").click();
+  await flush(); await flush();
+  check(name, fallbacks.length === 1, `the Reload tap set ${fallbacks.length} 12-s fallback timers, expected 1`);
+  await kickOff(page);
+  check(name, stored(page.w).live && stored(page.w).live.running, "Kick off didn't start the clock");
+  page.swListeners.controllerchange && page.swListeners.controllerchange();       // the new worker takes over during the match
+  await flush();
+  const reloaded = () => page.errors.some(e => /navigation/i.test(e));
+  check(name, !reloaded(), "the page reloaded into the match");
+  check(name, !/New version|Updating/.test(page.$("#banner").textContent), `update banner during the match: "${page.$("#banner").textContent}"`);
+  check(name, fallbacks.every(f => f.cleared), "the 12-s fallback timer is still set after the reload was skipped");
+  page.$("#lvReset").click(); await answer(page, true);
+  page.tick();
+  check(name, /New version ready/.test(page.$("#banner").textContent), `no update banner after Reset clock: "${page.$("#banner").textContent}"`);
+  fallbacks.filter(f => !f.cleared).forEach(f => f.fn());                          // 12 s after the tap
+  await flush();
+  check(name, !reloaded(), "the page reloaded by itself after Reset clock (the fallback timer wasn't cancelled)");
+  page.errors.splice(0, page.errors.length, ...page.errors.filter(e => !/navigation/i.test(e)));   // reported above by name
+  return page;
+});
+
+// the locked-screen test: what a page needs
+const LT_A1 = [[0.3, "warn"], [20, "change"], [40, "change"], [41.2, "change"], [60, "change"], [61.2, "change"], [62.4, "change"]];
+const LT_A6 = [[0.3, "warn"], [60, "change"], [180, "change"], [181.2, "change"], [330, "change"], [331.2, "change"], [332.4, "change"]];
+const ltRec = (page, m) => ((stored(page.w) || {}).ui || {}).lockTest && stored(page.w).ui.lockTest[m];
+const ltText = page => page.$("#ltLines").textContent;
+const runSteps = (page, ms, every = 500) => { for (let t = 0; t < ms; t += every) { page.advance(Math.min(every, ms - t)); page.step(); } };
+async function ltPage(name, opts) { const page = openPage(opts); await wait(20); checkInit(name, page); page.$("#settingsPanel").open = true; page.$("#lockTest").open = true; return page; }
+async function startA(page) { page.$("#ltA").click(); await flush(); await flush(); }
+// the oscillators of one run, grouped into patterns, checked against the schedule (offsets from the context time at the start)
+function checkSchedule(name, page, recs, sched) {
+  const ctx0 = recs.length ? recs[0].start - 0.3 : 0;
+  let i = 0;
+  for (const [off, kind] of sched) {
+    const n = PINNED[kind].length, part = recs.slice(i, i + n); i += n;
+    if (part.length < n || !near(part[0].start, ctx0 + off, 0.05)) { fail(name, `no ${kind} pattern at +${off} s (got ${part[0] ? (part[0].start - ctx0).toFixed(2) : "nothing"})`); return ctx0; }
+    checkPattern(name, page, kind, part, ctx0 + off);
+  }
+  check(name, recs.length === i, `${recs.length} oscillators scheduled, expected ${i}`);
+  return ctx0;
+}
+
+await test("lock test: block", async () => {
+  const name = "lock test: block";
+  const page = openPage(); await wait(20);
+  checkInit(name, page);
+  const box = page.$("#lockTest");
+  check(name, box && box.tagName === "DETAILS" && box.closest("#settingsPanel") && !box.open, "the locked-screen test isn't a closed <details> in Match settings");
+  check(name, box && /Sound with the screen locked \(test\)/.test(box.querySelector("summary").textContent), "the summary text is wrong");
+  check(name, ["#ltA", "#ltB", "#ltC"].every(s => !page.$(s).hidden) && !box.hidden, "a test button is hidden on a phone that can play all three");
+  check(name, page.$("#ltLen").value === "1" && /6 minutes/.test(page.$("#ltLen").textContent), "Length isn't 1 minute / 6 minutes");
+  reportErrors(name, page); page.close();
+  const noWA = openPage({ audio: false }); await wait(20);
+  check(name, noWA.$("#ltA").hidden && noWA.$("#ltC").hidden && !noWA.$("#ltB").hidden && !noWA.$("#lockTest").hidden, "without Web Audio: A and C should be hidden, B shown");
+  return noWA;
+});
+
+await test("lock test A", async () => {
+  const name = "lock test A";
+  const page = await ltPage(name);
+  page.advance(5000);
+  await startA(page);
+  const rec = ltRec(page, "A");
+  check(name, rec && rec.running === true && rec.len === 1 && rec.app === (HTML.match(/APP_VERSION = "([^"]+)"/) || [])[1], `no running record saved at the start: ${JSON.stringify(rec)}`);
+  check(name, page.audioSession.type === "playback", "the test doesn't take the \"playback\" audio session");
+  check(name, !page.$("#ltRun").hidden && page.$("#ltRunText").textContent === "Test A running (65 seconds)… lock the phone now." && page.$("#ltBtns").hidden,
+    `running state not shown: "${page.$("#ltRunText").textContent}"`);
+  check(name, page.mediaSession.metadata && /sound test/.test(page.mediaSession.metadata.title), "no Media Session title");
+  const recs = page.osc.slice(), ctx = page.contexts[0];
+  checkSchedule(name, page, recs, LT_A1);
+  const bus = recs[0] && recs[0].node.to && recs[0].node.to.to;
+  check(name, bus && bus.kind === "gain" && bus.to === ctx.destination && recs.every(r => r.node.to.to === bus), "the tones don't all go through one bus gain to the speaker");
+  runSteps(page, 64000);
+  check(name, page.audioSession.type === "playback" && ltRec(page, "A").running, "the test ended before 65 s");
+  runSteps(page, 1500);
+  check(name, page.audioSession.type === "auto", `the session isn't given back after the test (${page.audioSession.type})`);
+  check(name, !ltRec(page, "A").running && page.$("#ltRun").hidden && !page.$("#ltBtns").hidden, "the test didn't end at 65 s");
+  check(name, page.mediaSession.metadata === null && page.mediaSession.playbackState === "none", "the Media Session wasn't cleared");
+  check(name, /Test A · \d\d:\d\d · 1 min · browser · other: screen not turned off · longest timer gap 1 s · audio clock ran 65 of 65 s\./.test(ltText(page)), `result line: "${ltText(page)}"`);
+  check(name, page.$("#ltNextStep").textContent === "Now run B, then C.", `next step: "${page.$("#ltNextStep").textContent}"`);
+  page.$("#ltCopy").click(); await flush();
+  const copied = (page.clipboardText || "").split("\n");
+  check(name, copied[0].startsWith("Test A ·") && /^Rotation board 2026\.12\./.test(copied[1] || "") && copied[2] === page.w.navigator.userAgent
+    && /^Heard: A … · B … · C … · iOS\/Android version …$/.test(copied[3] || "") && copied.length === 4,
+    `Copy results: the lines, the version, the browser's description, then "Heard: …" to fill in: "${page.clipboardText}"`);
+  // Stop: the bus is cut, the session given back
+  const n = page.osc.length;
+  await startA(page);
+  runSteps(page, 5000);
+  page.$("#ltStop").click();
+  const after = page.osc.slice(n);
+  check(name, after.length === 19 && after.every(r => !page.audible(r)), "Stop didn't disconnect the bus");
+  check(name, page.audioSession.type === "auto" && /stopped at 5 s/.test(ltText(page)), `Stop: session ${page.audioSession.type}, line "${ltText(page)}"`);
+  // 6 minutes: rounds at 60, 180, 330
+  set(page, "#ltLen", "6");
+  const m = page.osc.length;
+  await startA(page);
+  checkSchedule(name, page, page.osc.slice(m), LT_A6);
+  check(name, /running \(5 minutes 35\)/.test(page.$("#ltRunText").textContent), `6-minute end: "${page.$("#ltRunText").textContent}"`);
+  page.$("#ltStop").click();
+  return page;
+});
+
+await test("lock test A: late clock", async () => {
+  const name = "lock test A: late clock";
+  const page = await ltPage(name, { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1" });
+  await startA(page);
+  const recs = page.osc.slice(), ctx = page.contexts[0];
+  runSteps(page, 5000);
+  page.hidden = true; page.step();
+  ctx.state = "suspended";                                      // the phone froze Web Audio at the lock
+  page.advance(30000);
+  ctx.state = "running";                                        // ...and runs it again on return
+  page.hidden = false; page.tick();
+  check(name, recs.length > 0 && recs.every(r => !page.audible(r)), "late beeps weren't cut on return (the bus is still connected)");
+  const rec = ltRec(page, "A");
+  check(name, rec && Math.abs(rec.lateStopped - 30) <= 1 && !rec.running, `lateStopped ${rec && rec.lateStopped}, expected about 30`);
+  check(name, /iOS 18\.5: screen off 5–35 s · .*audio clock stopped for 30 s/.test(ltText(page)), `result line: "${ltText(page)}"`);
+  check(name, (rec.events || []).some(e => e[1] === "audio suspended"), `the context's statechange wasn't logged: ${JSON.stringify(rec.events)}`);
+  check(name, page.audioSession.type === "auto", "the session wasn't given back after the late stop");
+  return page;
+});
+
+await test("lock test: screen off", async () => {
+  const name = "lock test: screen off";
+  const page = await ltPage(name);
+  await startA(page);
+  runSteps(page, 3000);
+  page.hidden = true; page.step();
+  page.advance(55000);
+  page.hidden = false; page.tick();
+  runSteps(page, 7500);
+  const rec = ltRec(page, "A");
+  check(name, rec && isDeepStrictEqual(rec.screenOff, [3, 58]), `screenOff ${JSON.stringify(rec && rec.screenOff)}, expected [3, 58]`);
+  check(name, /screen off 3–58 s · longest timer gap 55 s/.test(ltText(page)), `result line: "${ltText(page)}"`);
+  // the end comes while hidden: the sound stops then, the record stays open until the page is shown
+  await startA(page);
+  runSteps(page, 4000);
+  page.hidden = true; page.step();
+  runSteps(page, 63000);
+  check(name, page.audioSession.type === "auto" && !ltRec(page, "A").running, "the end while hidden didn't stop the test");
+  page.advance(10000);
+  page.hidden = false; page.tick();
+  check(name, isDeepStrictEqual(ltRec(page, "A").screenOff, [4, 77]), `end while hidden: screenOff ${JSON.stringify(ltRec(page, "A").screenOff)}, expected [4, 77]`);
+  return page;
+});
+
+await test("lock test B", async () => {
+  const name = "lock test B";
+  const page = await ltPage(name);
+  page.$("#ltB").click();
+  const a = page.audios[0];
+  check(name, a && a.plays === 1, "play() wasn't called inside the tap");
+  const blob = page.blobs[0];
+  check(name, blob && blob.type === "audio/wav", `blob type ${blob && blob.type}`);
+  if (blob) {
+    const b = await page.blobBytes(blob), v = new DataView(b.buffer), str = (o, n) => String.fromCharCode(...b.slice(o, o + n));
+    check(name, str(0, 4) === "RIFF" && str(8, 4) === "WAVE" && str(12, 4) === "fmt " && str(36, 4) === "data", "not a RIFF/WAVE file with fmt and data");
+    check(name, v.getUint16(20, true) === 1 && v.getUint16(22, true) === 1 && v.getUint32(24, true) === 8000 && v.getUint16(32, true) === 2 && v.getUint16(34, true) === 16,
+      `format: PCM ${v.getUint16(20, true)}, ${v.getUint16(22, true)} ch, ${v.getUint32(24, true)} Hz, align ${v.getUint16(32, true)}, ${v.getUint16(34, true)} bit`);
+    check(name, v.getUint32(40, true) === 1040000 && b.length === 44 + 1040000 && v.getUint32(4, true) === 36 + 1040000, `data size ${v.getUint32(40, true)}, expected 1,040,000`);
+    const peak = (t0, t1) => { let m = 0; for (let k = Math.round(t0 * 8000); k < Math.round(t1 * 8000); k++) m = Math.max(m, Math.abs(v.getInt16(44 + k * 2, true))); return m; };
+    check(name, peak(0.30, 0.40) > 5000 && peak(20.00, 20.15) > 5000, `no tone at 0.3 s (${peak(0.30, 0.40)}) or 20 s (${peak(20.00, 20.15)})`);
+    check(name, peak(9.9, 10.1) === 0, `not silent at 10 s (${peak(9.9, 10.1)})`);
+    // every triple of rounds 2 and 3 is in the track (the rounds must be told apart), silence between them
+    const triples = [40, 41.2, 60, 61.2, 62.4];
+    check(name, triples.every(t => peak(t, t + 0.15) > 5000), `rounds 2 and 3 aren't all in the track: ${triples.map(t => `${t} s ${peak(t, t + 0.15)}`).join(", ")}`);
+    check(name, peak(42.5, 59.9) === 0, `not silent between rounds 2 and 3 (${peak(42.5, 59.9)})`);
+    // pitch: sign changes per second / 2 (start beep 2000 Hz, rounds 2600 Hz, as PATTERNS)
+    const hz = (t0, t1) => { let n = 0, prev = 0; for (let k = Math.round(t0 * 8000); k < Math.round(t1 * 8000); k++) { const x = v.getInt16(44 + k * 2, true); if (x) { if (prev && (x > 0) !== (prev > 0)) n++; prev = x; } } return n / 2 / (t1 - t0); };
+    check(name, Math.abs(hz(20.02, 20.16) - 2600) < 60 && Math.abs(hz(0.31, 0.41) - 2000) < 60, `pitch: round ${Math.round(hz(20.02, 20.16))} Hz (2600), start beep ${Math.round(hz(0.31, 0.41))} Hz (2000)`);
+  }
+  await flush(); await flush();
+  check(name, ltRec(page, "B") && ltRec(page, "B").running && page.audioSession.type === "playback", "Test B didn't start");
+  runSteps(page, 66000);
+  check(name, !ltRec(page, "B").running && page.revoked.includes("blob:fake/1") && a.paused, "the track wasn't stopped and its URL revoked at the end");
+  check(name, page.audioSession.type === "auto", "the session isn't given back after Test B");
+  check(name, /Test B · .*track at 65 s, playing/.test(ltText(page)), `result line: "${ltText(page)}"`);
+  // the phone paused the track while locked: cut on return, not played late
+  page.$("#ltB").click(); await flush(); await flush();
+  const a2 = page.audios[1];
+  runSteps(page, 10000);
+  page.hidden = true; page.step();
+  a2.pause();
+  page.advance(20000);
+  page.hidden = false; page.tick();
+  check(name, !ltRec(page, "B").running && ltRec(page, "B").lateStopped >= 19, `paused track: lateStopped ${ltRec(page, "B").lateStopped}`);
+  check(name, /track stopped for 2\d s, the rest cut · events: pause 10 s/.test(ltText(page)), `result line: "${ltText(page)}"`);
+  reportErrors(name, page); page.close();
+  // play() refused: no test, a toast, the session given back
+  const no = await ltPage(name, { audioPlay: "reject" });
+  no.$("#ltB").click(); await flush(); await flush();
+  check(name, /Sound is blocked\. Tap the test again\./.test(no.$("#toast").textContent), `no toast when play() is refused: "${no.$("#toast").textContent}"`);
+  check(name, !ltRec(no, "B") && no.$("#ltRun").hidden && no.audioSession.type === "auto" && no.revoked.length === 1, "play() refused: a test still started, or the session/URL wasn't given back");
+  return no;
+});
+
+await test("lock test C", async () => {
+  const name = "lock test C";
+  const page = await ltPage(name);
+  page.$("#ltC").click();
+  const a = page.audios[0];
+  check(name, a && a.plays === 1 && a.loop === true, "the silent track isn't played (looping) inside the tap");
+  if (page.blobs[0]) {
+    const b = await page.blobBytes(page.blobs[0]), v = new DataView(b.buffer);
+    let silent = true; for (let k = 44; k < b.length; k += 2) if (v.getInt16(k, true) !== 0) { silent = false; break; }
+    check(name, v.getUint32(40, true) === 80000 && silent, `not a silent 5-s track: ${v.getUint32(40, true)} bytes`);
+  }
+  await flush(); await flush();
+  check(name, page.osc.length === 0, "C scheduled beeps ahead");
+  runSteps(page, 1000);
+  check(name, page.beeps(2000) === 1, `no start beep at 0.3 s (${page.beeps(2000)})`);
+  runSteps(page, 19000);
+  check(name, page.beeps(2600) === 3, `expected one change pattern at 20 s, got ${page.beeps(2600)} tones`);
+  page.advance(30000); page.step();                               // a 30-s jump past round 2 (40 s, 41.2 s)
+  check(name, page.beeps(2600) === 3, `round 2 played late (${page.beeps(2600)} tones)`);
+  check(name, isDeepStrictEqual(ltRec(page, "C").skipped, [[2, 10]]), `skipped: ${JSON.stringify(ltRec(page, "C").skipped)}`);
+  runSteps(page, 16000);
+  check(name, page.beeps(2600) === 12, `expected round 3 (9 tones) on time, got ${page.beeps(2600) - 3}`);
+  check(name, page.osc.every(r => r.at <= r.start), "a tone was scheduled in the past");
+  check(name, !ltRec(page, "C").running && page.audioSession.type === "auto" && a.paused, "Test C didn't end cleanly at 65 s");
+  check(name, /Test C · .*round 2 skipped, 10 s late/.test(ltText(page)), `result line: "${ltText(page)}"`);
+  // the first triple of round 2 played, the second is late: "part of round 2"
+  page.$("#ltC").click(); await flush(); await flush();
+  runSteps(page, 41000);
+  page.advance(3000); page.step();                                // 41.2 s is 2.8 s late at 44 s
+  check(name, isDeepStrictEqual(ltRec(page, "C").skipped, [[2, 3, "part"]]), `part of a round: skipped ${JSON.stringify(ltRec(page, "C").skipped)}`);
+  page.$("#ltStop").click();
+  check(name, /part of round 2 skipped, 3 s late/.test(ltText(page)), `part of a round: "${ltText(page)}"`);
+  return page;
+});
+
+await test("lock test: guards", async () => {
+  const name = "lock test: guards";
+  const page = await ltPage(name);
+  present(page, ["p1", ...ORDER.slice(0, 9)]);
+  await startA(page);
+  const recs = page.osc.slice();
+  const connected = () => recs.length > 0 && recs.every(r => page.audible(r));
+  check(name, page.$("#testSound").disabled && page.$("#lvTestSound").disabled, "Test sound isn't disabled during a test");
+  page.$("#testSound").disabled = false; page.$("#testSound").click();      // if it were tapped anyway
+  await wait(2700);                                                         // Test sound gives the audio back after 2.5 s
+  check(name, page.audioSession.type === "playback" && connected(), "Test sound gave the session back during a test");
+  set(page, "#setSound", "0");
+  check(name, page.audioSession.type === "playback" && connected(), "Sound alerts Off gave the session back during a test");
+  await makeLineups(page);
+  check(name, page.audioSession.type === "playback" && connected() && ltRec(page, "A").running, "Make lineups gave the session back or ended the test");
+  page.$('[data-tab="live"]').click();
+  page.$("#lvPlus").click();                                                // +1': a match
+  check(name, !ltRec(page, "A").running && ltRec(page, "A").end === "match" && !connected(), "+1' didn't end the test");
+  check(name, page.audioSession.type === "auto", "sound Off, the match: the session wasn't given back");
+  check(name, page.$("#ltA").disabled && page.$("#ltB").disabled && page.$("#ltC").disabled && !page.$("#ltNote").hidden, "the test buttons aren't disabled during a match");
+  page.$("#ltA").disabled = false; page.$("#ltA").click(); await flush(); await flush();
+  check(name, ltRec(page, "A").end === "match", "a test started during a match");
+  reportErrors(name, page); page.close();
+  // Kick off ends a test without giving the audio back (sound on)
+  const k = await ltPage(name);
+  present(k, ["p1", ...ORDER.slice(0, 9)]);
+  await makeLineups(k);
+  await startA(k);
+  const kr = k.osc.slice(), h0 = k.audioSession.history.length;
+  k.$('[data-tab="live"]').click();
+  await kickOff(k);
+  const between = k.audioSession.history.slice(h0);
+  check(name, !between.includes("auto"), `Kick off gave the session back in between (an iPhone would suspend and resume the audio in one tap): ${between.join(" → ")}`);
+  check(name, !ltRec(k, "A").running && /ended by Kick off/.test(ltText(k)), `Kick off didn't end the test: "${ltText(k)}"`);
+  check(name, kr.every(r => !k.audible(r)) && k.audioSession.type === "playback", "Kick off: the test's sound wasn't cut, or the match lost the session");
+  check(name, !k.$("#testSound").disabled && !k.$("#lvTestSound").disabled, "Test sound stays disabled after the test");
+  reportErrors(name, k); k.close();
+  // Test A's sound unlock still pending (up to 800 ms): a give-back from elsewhere (Test sound's 2.5-s timer, here
+  // Sound alerts Off, both call audioMatchMode(false)) is ignored
+  const s = await ltPage(name, { audioPending: true });
+  s.$("#ltA").click(); await flush();
+  check(name, s.audioSession.type === "playback", "Test A didn't take the session at the tap");
+  set(s, "#setSound", "0");
+  check(name, s.audioSession.type === "playback", "a give-back while Test A was starting took the session away (review 02-04 G8)");
+  await wait(900);                                                          // the pending unlock gives up: "Sound is blocked"
+  return s;
+});
+
+// What is saved while a test runs: the 5-s heartbeat ("closed … about N s into the test"), and each track event at
+// once (a page dropped while locked keeps the pause that explains it)
+await test("lock test: saved while it runs", async () => {
+  const name = "lock test: saved while it runs";
+  const page = await ltPage(name);
+  await startA(page);
+  runSteps(page, 12000);
+  const r = ltRec(page, "A");
+  check(name, r && r.running === true && r.beat === 10, `heartbeat: ${JSON.stringify(r && { running: r.running, beat: r.beat })}, expected running with beat 10`);
+  page.$("#ltStop").click();
+  page.$("#ltB").click(); await flush(); await flush();
+  runSteps(page, 7000);
+  page.audios[0].pause();                                                   // no step after it
+  const ev = (ltRec(page, "B") || {}).events || [];
+  check(name, ev.some(e => e[1] === "pause" && e[0] === 7), `the track's pause isn't saved before the next step: ${JSON.stringify(ev)}`);
+  page.$("#ltStop").click();
+  return page;
+});
+
+// Late sound while the page is hidden. A: the audio clock stops and the step keeps running (a call, another app's
+// sound): cut within 2 s (review 02-04 G2). B: a paused track is cut when the page is shown again, and when the
+// step wakes after a gap while still hidden. A: the end found late never shows more seconds than the test has (G7).
+await test("lock test: late sound while hidden", async () => {
+  const name = "lock test: late sound while hidden";
+  const page = await ltPage(name);
+  const stopLeft = () => { if (!page.$("#ltRun").hidden) page.$("#ltStop").click(); };   // a test not cut in a step before (reported there)
+  await startA(page);
+  const recs = page.osc.slice(), ctx = page.contexts[0];
+  runSteps(page, 5000);
+  page.hidden = true; page.step();
+  ctx.state = "suspended";
+  runSteps(page, 2000);
+  let r = ltRec(page, "A");
+  check(name, r && !r.running && r.end === "late" && r.lateStopped <= 2 && recs.every(x => !page.audible(x)),
+    `A, clock stopped while hidden with the step running: not cut within 2 s (${JSON.stringify(r && { running: r.running, end: r.end, lateStopped: r.lateStopped })})`);
+  ctx.state = "running";
+  page.hidden = false; page.tick();
+  check(name, /audio clock stopped for [12] s, the rest cut/.test(ltText(page)), `A: result line "${ltText(page)}"`);
+  // A, the step frozen from 3 s to 105 s: "ran 65 of 65 s"
+  stopLeft();
+  await startA(page);
+  runSteps(page, 3000);
+  page.hidden = true; page.step();
+  page.advance(102000); page.step();
+  page.hidden = false; page.tick();
+  check(name, /audio clock ran 65 of 65 s/.test(ltText(page)) && !ltRec(page, "A").running, `A, end found late: "${ltText(page)}"`);
+  // B, paused at the lock, the step keeps running (gaps of 0.5 s): cut when shown
+  stopLeft();
+  page.$("#ltB").click(); await flush(); await flush();
+  runSteps(page, 5000);
+  page.hidden = true; page.step();
+  page.audios[0].pause();
+  runSteps(page, 5000);
+  page.hidden = false; page.tick();
+  r = ltRec(page, "B");
+  check(name, r && !r.running && r.lateStopped >= 4 && page.audios[0].paused, `B, paused track, shown again: not cut (${JSON.stringify(r && { running: r.running, lateStopped: r.lateStopped })})`);
+  // B, paused at the lock, the step frozen for 30 s, then one step while still hidden: cut then
+  stopLeft();
+  page.$("#ltB").click(); await flush(); await flush();
+  runSteps(page, 5000);
+  page.hidden = true; page.step();
+  page.audios[1].pause();
+  page.advance(30000); page.step();
+  r = ltRec(page, "B");
+  check(name, r && !r.running && Math.abs(r.lateStopped - 30) <= 1, `B, a step after a 30-s gap while hidden: not cut (${JSON.stringify(r && { running: r.running, lateStopped: r.lateStopped })})`);
+  page.hidden = false; page.tick();
+  return page;
+});
+
+// The phone in the line: Safari on iOS 26+ and Chrome on Android report fixed OS versions (iOS 18.6, Android 10);
+// the line shows the browser's version instead, the copied text carries the browser's own description (review 02-04 G1)
+await test("lock test: the phone in the line", async () => {
+  const name = "lock test: the phone in the line";
+  const SAFARI_26 = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
+  const CHROME_ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+  let page = null;
+  for (const [ua, head, os] of [[SAFARI_26, "Safari 26.1 · iOS", "iOS"], [CHROME_ANDROID, "Chrome 143 · Android", "Android"]]) {
+    if (page) { reportErrors(name, page); page.close(); }
+    page = await ltPage(name, { ua });
+    await startA(page);
+    const ctx = page.contexts[0];
+    ctx._l.slice().forEach(f => f({ type: "statechange", target: ctx }));      // real Chrome: "running" arrives just after the start
+    runSteps(page, 3000);
+    page.$("#ltStop").click();
+    const r = ltRec(page, "A");
+    check(name, r && r.os === os && ltText(page).includes(` · 1 min · ${head}: screen not turned off`), `${head}: record os "${r && r.os}", line "${ltText(page)}"`);
+    check(name, !/18\.6|Android 10/.test(ltText(page)), `the line shows a fixed OS version: "${ltText(page)}"`);
+    check(name, !/events:/.test(ltText(page)), `"audio running 0 s" shown: "${ltText(page)}"`);
+    page.$("#ltCopy").click(); await flush();
+    check(name, (page.clipboardText || "").split("\n").includes(ua), `the copied text lacks the browser's description: "${page.clipboardText}"`);
+  }
+  reportErrors(name, page); page.close();
+  // after all three: ask for the rounds and the OS version
+  const s = await savedState();
+  const rec = { at: Date.now() - 60000, len: 1, running: false, beat: 65, screenOff: null, maxGap: 1, lateStopped: 0, events: [], os: "iOS", browser: "Safari 26.1", app: "2026.12.2", standalone: false, audioSession: true };
+  s.ui.lockTest = { A: { ...rec, clockRan: 65, wall: 65 }, B: { ...rec, trackAt: 65, track: "ended" }, C: { ...rec, trackAt: 3, track: "playing", skipped: [] } };
+  const all = openPage({ seed: s }); await wait(20);
+  check(name, /fill in the last line .*iOS or Android version.*Settings → General → About/.test(all.$("#ltNextStep").textContent), `next step after all three: "${all.$("#ltNextStep").textContent}"`);
+  return all;
+});
+
+await test("lock test: closed during the test", async () => {
+  const name = "lock test: closed during the test";
+  const s = await savedState();
+  const at = Date.now() - 60000;
+  s.ui.lockTest = { A: { at, len: 1, running: true, beat: 25, screenOff: [3, null], maxGap: 0, lateStopped: 0, events: [], clockRan: 0, os: "iOS 18.5", app: "2026.12.2", standalone: true, audioSession: true } };
+  const page = openPage({ seed: s }); await wait(20);
+  checkInit(name, page);
+  check(name, /Test A · \d\d:\d\d · 1 min · home-screen app · iOS 18\.5: the page was closed or reloaded about 25 s into the test\./.test(ltText(page)), `line: "${ltText(page)}"`);
+  check(name, ltRec(page, "A") && ltRec(page, "A").closed === true && ltRec(page, "A").running === false, "the record wasn't closed at load");
   return page;
 });
 

@@ -94,10 +94,10 @@ select,input[type=number],input[type=text]{background:var(--surface-2);border:1.
 select,input[type=number],input[type=text],textarea{font-size:16px;min-height:44px}
 
 /* Settings */
-details.panel summary{cursor:pointer;font-family:var(--display);font-weight:500;font-size:17px;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:44px}
-details.panel summary::-webkit-details-marker{display:none}
-details.panel summary::after{content:"+";font-size:22px;color:var(--muted);font-family:var(--body)}
-details[open].panel summary::after{content:"–"}
+details.panel>summary{cursor:pointer;font-family:var(--display);font-weight:500;font-size:17px;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:44px}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::after{content:"+";font-size:22px;color:var(--muted);font-family:var(--body)}
+details[open].panel>summary::after{content:"–"}
 .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:16px}
 .settings-grid label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted);font-weight:500}
 .shift-preview{margin:14px 0 0;font-size:14px;color:var(--muted)}
@@ -265,6 +265,18 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 /* Sound setting row */
 .set-btn{display:flex;align-items:flex-end}
 .set-btn .ghost{width:100%}
+/* Locked-screen sound test (an experiment, inside Match settings) */
+.lock-test{margin-top:14px;border-top:1px solid var(--line)}
+.lock-test>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding-top:4px;font-weight:600;font-size:15px}
+.lock-test>summary::-webkit-details-marker{display:none}
+.lock-test>summary::after{content:"+";font-size:20px;color:var(--muted)}
+.lock-test[open]>summary::after{content:"–"}
+.lt-len{display:flex;flex-direction:column;gap:6px;max-width:260px;margin-top:12px;font-size:14px;color:var(--muted);font-weight:500}
+.lt-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.lt-btns .ghost{flex:1 1 150px}
+.lt-run{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:14px;font-weight:600}
+.lt-run span{flex:1 1 180px}
+.lt-lines p{margin:10px 0 0;font-size:14px;overflow-wrap:anywhere}
 
 /* Text box (copy by hand / restore) and dialogs */
 #askBack{z-index:60}
@@ -398,6 +410,27 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
         <div class="set-btn"><button class="ghost" id="testSound" type="button">Test sound</button></div>
       </div>
       <p class="shift-preview sound-hint" id="soundHint" hidden></p>
+      <details class="lock-test" id="lockTest">
+        <summary>Sound with the screen locked (test)</summary>
+        <p class="shift-preview">No earphones or Bluetooth speaker. iPhone: leave the silent switch on. Tap a test, lock the phone at once and don't touch the player on the lock screen. You hear a short beep at once (no beep: turn the volume up and start again). Then three rounds: one triple beep after 20 seconds, two after 40, three after 60 (6-minute test: after 1, 3 and 5½ minutes). Count only the rounds you hear while the screen is off. Unlock after 1 minute 10 (6-minute test: 5 minutes 45).</p>
+        <label class="lt-len">Length
+          <select id="ltLen">
+            <option value="1">1 minute</option>
+            <option value="6">6 minutes</option>
+          </select>
+        </label>
+        <p class="shift-preview">Use 6 minutes after a 1-minute run worked.</p>
+        <div class="lt-btns" id="ltBtns">
+          <button class="ghost" id="ltA" type="button">A: audio clock</button>
+          <button class="ghost" id="ltB" type="button">B: audio track</button>
+          <button class="ghost" id="ltC" type="button">C: track + live beeps</button>
+        </div>
+        <p class="shift-preview" id="ltNote" hidden>Not during a match. To test now: Live → Reset clock.</p>
+        <div class="lt-run" id="ltRun" hidden><span id="ltRunText"></span><button class="ghost" id="ltStop" type="button">Stop</button></div>
+        <div class="lt-lines" id="ltLines"></div>
+        <p class="shift-preview" id="ltNextStep" hidden></p>
+        <div class="lt-btns"><button class="ghost" id="ltCopy" type="button" hidden>Copy results</button></div>
+      </details>
       <p class="shift-preview" id="shiftPreview"></p>
       <p class="shift-preview"><b>Flexible</b> finds the fairest plan. <b>Units, fixed order</b> splits players into a defence group and an attack group; in each group, whoever has been on longest comes off and whoever has waited longest comes on, so the pattern is easy to follow.</p>
       <p class="shift-preview" id="appVersion"></p>
@@ -487,7 +520,7 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 "use strict";
 
 /* ---------- Data ---------- */
-const APP_VERSION = "2026.12.1";          // shown in Match settings; bump on every release
+const APP_VERSION = "2026.12.2";          // shown in Match settings; bump on every release
 const POS = ["GK","DEF","MID","FWD"];
 const POS_NAME = {GK:"Goalkeepers",DEF:"Defenders",MID:"Midfielders",FWD:"Forwards"};
 const POS_SHORT = {GK:"GK",DEF:"DEF",MID:"MID",FWD:"FWD"};
@@ -537,6 +570,7 @@ if(state.settings.diffHalf === undefined) state.settings.diffHalf = true;
 if(state.gk2 === undefined) state.gk2 = null;
 if(state.settings.sound === undefined) state.settings.sound = true;
 if(!state.ui) state.ui = {installDismissed:false};
+if(!state.ui.lockTest || typeof state.ui.lockTest !== "object") state.ui.lockTest = {};
 if(state.live) state.live = Object.assign(liveDefaults(), state.live);
 
 function load(){
@@ -1644,6 +1678,7 @@ function audioUnlock(){                       // call inside a user gesture; res
   }catch(e){ return Promise.resolve(false); }
 }
 function audioMatchMode(on){                  // "playback" beats the silent switch but pauses other audio: only during a match
+  if(!on && (lockTest || ltStarting)) return;   // a locked-screen test is running or starting: only its own end gives the audio back
   try{ if(navigator.audioSession) navigator.audioSession.type = on ? "playback" : "auto"; }catch(e){}
   if(!on && actx && actx.state === "running"){ try{ actx.suspend(); }catch(e){} }
 }
@@ -1652,17 +1687,20 @@ const PATTERNS = {            // [offset s, length s, Hz, gain]
   warn:   [[0,0.12,2000,0.35]],
   half:   [[0,0.6,2000,0.6],[0.8,0.6,2000,0.6]]
 };
+// one pattern of PATTERNS on context c, into node dest, starting at context time t0 (beep() and the locked-screen test)
+function schedulePattern(c, dest, kind, t0){
+  PATTERNS[kind].forEach(([o,len,hz,g]) => { const osc = c.createOscillator(), gain = c.createGain();
+    osc.type = "square"; osc.frequency.value = hz;
+    gain.gain.setValueAtTime(0.0001, t0+o); gain.gain.exponentialRampToValueAtTime(g, t0+o+0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0+o+len);
+    osc.connect(gain); gain.connect(dest); osc.start(t0+o); osc.stop(t0+o+len+0.05); });
+}
 function beep(kind, force){   // true only if sound was actually scheduled now
   if(!force && state.settings.sound === false) return false;
   if(!actx) return false;
   if(actx.state !== "running"){ try{ actx.resume(); }catch(e){} return false; }   // next tick retries
   try{
-    const t0 = actx.currentTime + 0.02;
-    PATTERNS[kind].forEach(([o,len,hz,g]) => { const osc = actx.createOscillator(), gain = actx.createGain();
-      osc.type = "square"; osc.frequency.value = hz;
-      gain.gain.setValueAtTime(0.0001, t0+o); gain.gain.exponentialRampToValueAtTime(g, t0+o+0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0+o+len);
-      osc.connect(gain); gain.connect(actx.destination); osc.start(t0+o); osc.stop(t0+o+len+0.05); });
+    schedulePattern(actx, actx.destination, kind, actx.currentTime + 0.02);
     return true;
   }catch(e){ return false; }
 }
@@ -1692,6 +1730,271 @@ function onGesture(){
   if(!wakeLock && wantAwake(lv)) keepAwake(true);
 }
 ["click","touchend","keydown"].forEach(t => document.addEventListener(t, onGesture, {capture:true, passive:true}));
+
+/* ---------- Locked-screen sound test (spec 02: an experiment for the coach's phones; the match alerts don't use it) ----------
+   A: every beep scheduled on the audio clock at the tap. B: one audio track with the beeps in it. C: a silent looping
+   track, and the page's own step plays each beep when it is due (never later than 2 s). No timer of its own:
+   lockTestStep() runs at the top of liveStep() (every 500 ms, every tab). Never during a match (Kick off, +1', a re-plan
+   or Done end it). While it runs audioMatchMode(false) is ignored, so nothing else gives the phone's audio back. On
+   return to the page the audio clock / track position is compared with the wall clock, and late sound is cut. */
+const LT_ROUNDS = {1:[20,40,60], 6:[60,180,330]}, LT_END = {1:65, 6:335}, LT_RATE = 8000, LT_MAX_LATE = 2;
+const LT_TRACK_EVENTS = ["playing","pause","ended","error"];
+let lockTest = null, ltWaiting = null, ltStarting = false, ltKey = null;
+const ltCan = {
+  A: () => hasWebAudio(),
+  B: () => !!(window.Audio && window.Blob && window.URL && URL.createObjectURL),
+  C: () => hasWebAudio() && !!(window.Audio && window.Blob && window.URL && URL.createObjectURL),
+};
+// [offset s, pattern, round]: the start beep, then round n = n change patterns, 1.2 s apart
+function ltSchedule(len){
+  const out = [[0.3, "warn", 0]];
+  LT_ROUNDS[len].forEach((t, i) => { for(let k=0;k<=i;k++) out.push([Math.round((t + k*1.2)*10)/10, "change", i+1]); });
+  return out;
+}
+// a WAV in memory: 8000 Hz, mono, 16-bit signed PCM; with len, the schedule's tones as sine waves (10-ms fades), else silence
+function ltWav(secs, len){
+  const n = Math.round(secs*LT_RATE), buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
+  const str = (o, t) => { for(let i=0;i<t.length;i++) v.setUint8(o+i, t.charCodeAt(i)); };
+  str(0,"RIFF"); v.setUint32(4, 36 + n*2, true); str(8,"WAVE"); str(12,"fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, LT_RATE, true); v.setUint32(28, LT_RATE*2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36,"data"); v.setUint32(40, n*2, true);
+  if(len) ltSchedule(len).forEach(([at, kind]) => PATTERNS[kind].forEach(([o, l, hz, g]) => {
+    const s0 = Math.round((at+o)*LT_RATE), cnt = Math.round(l*LT_RATE), amp = Math.round(g*32767), fade = 0.01*LT_RATE;
+    for(let k=0;k<cnt && s0+k<n;k++){
+      const env = Math.min(1, k/fade, (cnt-1-k)/fade);
+      v.setInt16(44 + (s0+k)*2, Math.round(amp*env*Math.sin(2*Math.PI*hz*k/LT_RATE)), true);
+    }
+  }));
+  return buf;
+}
+// The OS version only where the user agent really carries it: Safari on iOS 26+ reports a fixed "OS 18_6" (with
+// Version/26.x), and Chrome on Android a fixed "Android 10; K". Then only "iOS" / "Android": the coach sends the version.
+function ltOS(){
+  const u = ua(); let m = u.match(/(?:iPhone|iPad|iPod)[^)]*? OS (\d+)[_.](\d+)/);
+  if(m) return m[1] === "18" && m[2] === "6" && !/Version\/18\./.test(u) ? "iOS" : `iOS ${m[1]}.${m[2]}`;
+  if((m = u.match(/Android (\d+(?:\.\d+)?)/))) return /Android 10; K\)/.test(u) ? "Android" : `Android ${m[1]}`;
+  return isIOS() ? "iPadOS" : /Windows/.test(u) ? "Windows" : /Mac OS X/.test(u) ? "macOS" : "other";
+}
+// the browser and its version ("Safari 26.1", "Chrome 143"), or "" (an iPhone home-screen app has no Version/)
+function ltBrowser(){
+  const u = ua();
+  for(const [k, name] of [["CriOS","Chrome"],["FxiOS","Firefox"],["EdgiOS","Edge"],["EdgA","Edge"],["SamsungBrowser","Samsung Internet"],["Firefox","Firefox"],["Chrome","Chrome"]]){
+    const m = u.match(new RegExp(k + "/(\\d+)")); if(m) return `${name} ${m[1]}`;
+  }
+  const m = u.match(/Version\/(\d+\.\d+).*Safari/);
+  return m ? `Safari ${m[1]}` : "";
+}
+const ltSec = t => (Date.now() - t.wall0)/1000;
+function ltLog(t, name){ if(t.events.length < 40){ t.events.push([Math.round(ltSec(t)), name]); save(); } }   // saved at once: the page may be dropped while locked
+function ltMedia(on){
+  try{
+    const ms = navigator.mediaSession; if(!ms) return;
+    if(!on){ ms.metadata = null; ms.playbackState = "none"; }
+    else if(window.MediaMetadata) ms.metadata = new MediaMetadata({title:"Rotation board – sound test"});
+  }catch(e){}
+}
+// a tap on A, B or C (inside the tap: B and C call play() before anything is awaited)
+function ltStart(method){
+  if(lockTest || ltStarting || inMatch() || !ltCan[method]()) return;
+  ltWaiting = null;
+  const len = $("#ltLen").value === "6" ? 6 : 1;
+  audioMatchMode(true);
+  if(method === "A"){
+    ltStarting = true; renderLockTest();
+    audioUnlock().then(ok => {
+      ltStarting = false;
+      if(inMatch()){ ltGiveBack(false); renderLockTest(); return; }
+      if(!ok || !actx){ ltGiveBack(false); toast("Sound is blocked. Tap the test again."); renderLockTest(); return; }
+      const c = actx, bus = c.createGain(); bus.connect(c.destination);      // one bus: Stop, the end or a late clock cut it
+      const t = ltBegin("A", len, {ctx: c, bus, ctx0: c.currentTime});
+      ltSchedule(len).forEach(([o, kind]) => schedulePattern(c, bus, kind, t.ctx0 + o));
+      ltWatchContext(t);
+    });
+    return;
+  }
+  let url = null, a = null, played;
+  try{
+    url = URL.createObjectURL(new Blob([method === "B" ? ltWav(LT_END[len], len) : ltWav(5, 0)], {type:"audio/wav"}));
+    a = new Audio(url); if(method === "C") a.loop = true;
+    played = a.play();
+  }catch(e){ played = Promise.reject(e); }
+  const t = ltBegin(method, len, {audio: a, url});
+  if(a){ t.onTrack = e => { if(lockTest === t) ltLog(t, e.type === "error" ? `error ${(a.error && a.error.code) || "?"}` : e.type); };
+    LT_TRACK_EVENTS.forEach(ev => a.addEventListener(ev, t.onTrack)); }
+  const unlocked = method === "C" ? audioUnlock() : Promise.resolve(true);
+  Promise.all([Promise.resolve(played), unlocked]).then(([, ok]) => {
+    if(lockTest !== t) return;
+    if(!ok || (method === "C" && !actx)) return ltAbort(t);
+    if(method === "C"){ t.ctx = actx; t.bus = actx.createGain(); t.bus.connect(actx.destination); ltWatchContext(t); }
+  }, () => { if(lockTest === t) ltAbort(t); });
+}
+function ltBegin(method, len, extra){
+  const now = Date.now();
+  const t = Object.assign({method, len, wall0: now, lastStep: now, lastBeat: now, maxGap: 0, events: [], hiddenAt: null, shownAt: null, isHidden: false,
+    items: ltSchedule(len).map(([at, kind, round]) => ({at, kind, round, done: false})), skippedRounds: new Set(),
+    prev: state.ui.lockTest[method]}, extra);
+  t.rec = {at: now, len, running: true, beat: 0, screenOff: null, maxGap: 0, lateStopped: 0, events: t.events,
+    os: ltOS(), browser: ltBrowser(), app: APP_VERSION, standalone: isStandalone(), audioSession: !!navigator.audioSession};
+  if(method === "A") t.rec.clockRan = 0; else t.rec.trackAt = 0;
+  if(method === "C") t.rec.skipped = [];
+  lockTest = t; state.ui.lockTest[method] = t.rec;
+  ltMedia(true); ltSeen(); save(); renderLockTest();
+  return t;
+}
+function ltWatchContext(t){
+  const c = t.ctx; if(!c || !c.addEventListener) return;
+  t.onState = () => { if(lockTest === t) ltLog(t, "audio " + c.state); };
+  try{ c.addEventListener("statechange", t.onState); }catch(e){}
+}
+// play() or the sound unlock failed: no test (the previous record of this method comes back)
+function ltAbort(t){
+  ltStopSound(t); lockTest = null;
+  if(t.prev) state.ui.lockTest[t.method] = t.prev; else delete state.ui.lockTest[t.method];
+  save(); ltGiveBack(false); toast("Sound is blocked. Tap the test again."); renderLockTest();
+}
+// give the phone's audio back, unless a match runs with sound on (it keeps "playback"). Call after lockTest = null.
+function ltGiveBack(keep){ if(!keep && !(inMatch() && soundOn())) audioMatchMode(false); }
+function ltStopSound(t){
+  if(t.ctx && t.onState){ try{ t.ctx.removeEventListener("statechange", t.onState); }catch(e){} }
+  if(t.bus){ try{ t.bus.disconnect(); }catch(e){} }
+  if(t.audio){
+    if(t.onTrack) LT_TRACK_EVENTS.forEach(ev => { try{ t.audio.removeEventListener(ev, t.onTrack); }catch(e){} });
+    try{ t.audio.pause(); }catch(e){}
+    try{ t.audio.removeAttribute("src"); t.audio.load(); }catch(e){}
+  }
+  if(t.url){ try{ URL.revokeObjectURL(t.url); }catch(e){} }
+  ltMedia(false);
+}
+// what the audio clock / the track did, read before any clean-up; returns the wall-clock seconds it is compared with
+function ltMeasure(t){
+  const wall = Math.min(ltSec(t), LT_END[t.len]);
+  t.rec.wall = Math.round(wall*10)/10;
+  try{
+    if(t.method === "A" && t.ctx) t.rec.clockRan = Math.round(Math.min(LT_END[t.len], Math.max(0, t.ctx.currentTime - t.ctx0))*10)/10;
+    if(t.audio){ t.rec.trackAt = Math.round((t.audio.currentTime || 0)*10)/10; t.rec.track = t.audio.ended ? "ended" : t.audio.paused ? "paused" : "playing"; }
+  }catch(e){}
+  return wall;
+}
+// back on the page (or the step ran late): late sound must never play. A: audio clock more than 1 s behind the wall
+// clock → cut. B: track more than 2 s behind → stop it.
+function ltReturnCheck(){
+  const t = lockTest; if(!t) return;
+  const wall = ltMeasure(t);
+  const lag = t.method === "A" && t.ctx ? wall - t.rec.clockRan : t.method === "B" && t.audio ? wall - t.rec.trackAt : 0;
+  if(lag > (t.method === "A" ? 1 : 2)){ t.rec.lateStopped = Math.max(1, Math.round(lag)); ltEnd("late"); }
+}
+// screen off: first second hidden, last second shown again
+function ltSeen(t = lockTest || ltWaiting){
+  if(!t) return;
+  const sec = Math.round(ltSec(t));
+  if(document.hidden){ if(t.hiddenAt === null) t.hiddenAt = sec; t.isHidden = true; }
+  else if(t.isHidden){ t.isHidden = false; t.shownAt = sec; }
+  t.rec.screenOff = t.hiddenAt === null ? null : [t.hiddenAt, t.isHidden ? null : t.shownAt];
+  if(!document.hidden && ltWaiting === t){ ltWaiting = null; save(); renderLockTest(); }
+}
+// Stop, the end, a match, or late sound cut. If the page is hidden the sound stops now and the record stays open
+// until the page is shown again (so the screen-off figure is real).
+function ltEnd(reason, keep){
+  const t = lockTest; if(!t) return;
+  const sec = ltSec(t);
+  ltMeasure(t);
+  lockTest = null;
+  ltStopSound(t);
+  Object.assign(t.rec, {running: false, end: reason, endSec: Math.round(Math.min(sec, LT_END[t.len])), beat: Math.round(sec)});
+  ltSeen(t);
+  if(document.hidden) ltWaiting = t;
+  save(); ltGiveBack(keep); renderLockTest();
+}
+// C: play each due beep now, unless it is 2 s late or more (then it is skipped and recorded: no late beeps)
+function ltPlayDue(t, el){
+  t.items.forEach(it => {
+    if(it.done || el < it.at) return;
+    const late = el - it.at;
+    if(late >= LT_MAX_LATE){
+      it.done = true; it.skipped = true;
+      const part = t.items.some(x => x.round === it.round && x.done && !x.skipped);     // an earlier triple of this round played
+      if(!t.skippedRounds.has(it.round)){ t.skippedRounds.add(it.round); t.rec.skipped.push(part ? [it.round, Math.round(late), "part"] : [it.round, Math.round(late)]); save(); }
+      return;
+    }
+    if(!t.ctx || !t.bus) return;
+    if(t.ctx.state !== "running"){ try{ t.ctx.resume(); }catch(e){} return; }      // next step retries (until 2 s late)
+    try{ schedulePattern(t.ctx, t.bus, it.kind, t.ctx.currentTime + 0.02); it.done = true; }catch(e){}
+  });
+}
+function lockTestStep(){
+  ltSeen();
+  const t = lockTest; if(!t) return;
+  const now = Date.now(), gap = (now - t.lastStep)/1000;
+  t.lastStep = now;
+  if(gap > t.maxGap){ t.maxGap = gap; t.rec.maxGap = Math.round(gap*10)/10; }
+  if(inMatch()){ ltEnd("match"); return; }
+  if(gap > 3 || t.method === "A"){ ltReturnCheck(); if(lockTest !== t) return; }   // A on every step: its clock is exact
+  const el = ltSec(t);
+  if(t.method === "C") ltPlayDue(t, el);
+  if(el >= LT_END[t.len]){ ltEnd("end"); return; }
+  if(now - t.lastBeat >= 5000){ t.lastBeat = now; t.rec.beat = Math.round(el); save(); }
+}
+function ltLine(m, r){
+  const d = new Date(r.at || 0), hm = `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+  const where = r.standalone ? "home-screen app" : r.browser || "browser";
+  const head = `Test ${m} · ${hm} · ${r.len === 6 ? "6 min" : "1 min"} · ${where} · ${r.os || "other"}`;
+  if(r.closed) return `${head}: the page was closed or reloaded about ${r.beat || 0} s into the test.`;
+  if(r.running) return `${head}: running, ${r.beat || 0} s so far.`;
+  const p = [];
+  p.push(r.screenOff ? `screen off ${r.screenOff[0]}–${r.screenOff[1] === null ? "end" : r.screenOff[1]} s` : "screen not turned off");
+  p.push(`longest timer gap ${Math.round(r.maxGap || 0)} s`);
+  if(m === "A") p.push(`audio clock ran ${Math.round(r.clockRan || 0)} of ${Math.round(r.wall || 0)} s`);
+  if(m === "B") p.push(`track at ${Math.round(r.trackAt || 0)} s, ${r.track || "?"}`);
+  if(m === "C") p.push(`track ${r.track || "?"}`);
+  if(r.lateStopped) p.push(m === "A" ? `audio clock stopped for ${r.lateStopped} s, the rest cut` : `track stopped for ${r.lateStopped} s, the rest cut`);
+  (r.skipped || []).forEach(([n, late, part]) => p.push(`${n ? (part ? "part of round " : "round ") + n : "start beep"} skipped, ${late} s late`));
+  const ev = (r.events || []).filter(([sec, name]) => !((name === "playing" || name === "audio running") && sec < 2)).slice(0, 8);
+  if(ev.length) p.push("events: " + ev.map(([sec, name]) => `${name} ${sec} s`).join(", "));
+  if(r.end === "stop") p.push(`stopped at ${r.endSec} s`);
+  else if(r.end === "kickoff") p.push(`ended by Kick off at ${r.endSec} s`);
+  else if(r.end === "match") p.push(`ended by the match at ${r.endSec} s`);
+  return `${head}: ${p.join(" · ")}.`;
+}
+function ltLines(){
+  const recs = state.ui.lockTest || {};
+  return ["A","B","C"].filter(m => recs[m] && typeof recs[m] === "object").sort((a, b) => (recs[b].at || 0) - (recs[a].at || 0)).map(m => ltLine(m, recs[m]));
+}
+function ltNext(){
+  const recs = state.ui.lockTest || {};
+  if(lockTest || !["A","B","C"].some(m => recs[m])) return "";
+  const missing = ["A","B","C"].filter(m => !recs[m] && ltCan[m]());
+  return missing.length ? `Now run ${missing.join(", then ")}.` : "Copy the results, fill in the last line (the rounds you heard and the phone's iOS or Android version: iPhone Settings → General → About, Android Settings → About phone) and send it.";
+}
+// writes only when a text or a disabled state changed (it runs every 500 ms: buttons are never rebuilt)
+function renderLockTest(){
+  const box = $("#lockTest"); if(!box) return;
+  const can = {A: ltCan.A(), B: ltCan.B(), C: ltCan.C()}, match = inMatch(), t = lockTest, busy = !!t || ltStarting;
+  const runText = t ? `Test ${t.method} running (${t.len === 6 ? "5 minutes 35" : "65 seconds"})… lock the phone now.` : "";
+  const lines = ltLines(), next = ltNext();
+  const key = JSON.stringify([can, match, busy, runText, lines, next]);
+  if(key === ltKey) return;
+  ltKey = key;
+  box.hidden = !(can.A || can.B || can.C);
+  ["A","B","C"].forEach(m => { const b = $("#lt" + m); b.hidden = !can[m]; b.disabled = match || ltStarting; });
+  $("#ltBtns").hidden = !!t;
+  $("#ltNote").hidden = !match || !!t;
+  $("#ltRun").hidden = !t;
+  $("#ltRunText").textContent = runText;
+  $("#testSound").disabled = busy; $("#lvTestSound").disabled = busy;      // Test sound would play into the test
+  $("#ltLines").innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join("");
+  $("#ltNextStep").textContent = next; $("#ltNextStep").hidden = !next;
+  $("#ltCopy").hidden = !lines.length;
+}
+["A","B","C"].forEach(m => { $("#lt" + m).onclick = () => ltStart(m); });
+$("#ltStop").onclick = () => ltEnd("stop");
+$("#ltCopy").onclick = () => copyOut(ltLines().join("\n") + `\nRotation board ${APP_VERSION}\n${ua()}\nHeard: A … · B … · C … · iOS/Android version …`,
+  "Copied. Fill in the last line, then send it.");
+// a test still marked running when the page loads: the page was closed or reloaded during it
+{
+  let closed = false;
+  Object.values(state.ui.lockTest).forEach(r => { if(r && typeof r === "object" && r.running){ r.running = false; r.closed = true; closed = true; } });
+  if(closed) save();
+}
 
 /* ---------- Screen wake lock ---------- */
 let wakeLock = null, wakePending = null, wakeWanted = false;
@@ -1745,6 +2048,7 @@ $("#lvTestSound").onclick = testSound;
 
 /* ---------- Clock ---------- */
 function setRunning(run){
+  if(run && lockTest) ltEnd("kickoff", soundOn());   // the match keeps the audio session if sound is on: no give-back in between
   const lv = liveState();
   if(run && !lv.running){
     if(lv.ackAt === 9999 && state.result){   // a settled old match restarted: alert from the next change on
@@ -1771,8 +2075,9 @@ function adjustClock(delta){
 /* The live step: runs every 500 ms on every tab. Pauses at half-time and full time, plays the alerts,
    then draws the banner and (on Live) the Live tab. A beep that couldn't play isn't counted. */
 function liveStep(){
+  lockTestStep();
   const r = state.result, lv = state.live;
-  if(!r || !lv){ renderBanner(); if(currentTab() === "live") renderLive(); renderLiveStatus(); return; }   // never create state.live here (nor in renderLive or liveElapsed)
+  if(!r || !lv){ renderBanner(); if(currentTab() === "live") renderLive(); renderLiveStatus(); renderLockTest(); return; }   // never create state.live here (nor in renderLive or liveElapsed)
   const hs = halfSec(), end = r.matchLen*60, now = Date.now();
   let el = liveElapsed();
   // 1. automatic pauses
@@ -1815,7 +2120,7 @@ function liveStep(){
     if(delivered(beep("warn"))){ lv.warnedAt = r.shifts[nx].start; save(); }
   }
   // 5. draw
-  renderBanner(); if(currentTab() === "live") renderLive(); renderLiveStatus();
+  renderBanner(); if(currentTab() === "live") renderLive(); renderLiveStatus(); renderLockTest();
 }
 
 /* ---------- Banner in the header (all tabs) ---------- */
@@ -1830,7 +2135,10 @@ function renderBanner(){
     else if(!lv.running && !lv.second && el >= hs - 0.5 && el < end - 0.5 && lv.ackAt !== 9999){ html = `Half-time · <b>See changes</b>`; cls = "ht"; act = "live"; }
   }
   // never during a match (paused and half-time included): a reload would lose the sound unlock
-  if(!act && updateReady && !inMatch()){ html = `New version ready · <b>Reload</b>`; cls = "update"; act = "reload"; }
+  if(!act && updateReady && !inMatch()){
+    if(updating){ html = "Updating…"; cls = "update updating"; act = "updating"; }      // from the Reload tap until the reload; a tap does nothing
+    else { html = `New version ready · <b>Reload</b>`; cls = "update"; act = "reload"; }
+  }
   let clock = "";
   if(!act && r && lv && lv.running && tab !== "live"){
     const j = upcomingChange(r, shiftAt(r, el/60));
@@ -2096,13 +2404,19 @@ addEventListener("beforeinstallprompt", e=>{ e.preventDefault(); deferredInstall
 addEventListener("appinstalled", ()=>{ deferredInstall = null; state.ui.installDismissed = true; save(); renderInstallHint(); });
 
 /* ---------- Service worker and updates (never reload by itself) ---------- */
-let swReg = null, updateReady = false, reloading = false, lastUpdateCheck = 0;
+const UPDATE_FALLBACK_MS = 12000;   // PAGE_CHECK_MS in sw.js + 2 s: never reload in front of a check the old worker is still finishing
+let swReg = null, updateReady = false, reloading = false, updating = false, lastUpdateCheck = 0, fallbackTimer = null;
+// the reload after a Reload tap (never into a match started in the meantime: the banner comes back after it)
+function reloadNow(){ clearTimeout(fallbackTimer); if(inMatch()){ reloading = updating = false; renderBanner(); return; } location.reload(); }
 function reloadForUpdate(){
-  reloading = true;
+  if(updating) return;                                       // a second tap does nothing
+  reloading = updating = true; renderBanner();
+  // the old worker ends its running page checks now: a check left running holds up the new worker's activation
+  try{ const c = navigator.serviceWorker && navigator.serviceWorker.controller; if(c) c.postMessage("dropChecks"); }catch(e){}
   const activate = () => {
     const w = swReg && (swReg.waiting || swReg.installing);   // a new worker (cached files changed): activate it, then reload
-    if(w){ try{ w.postMessage("skipWaiting"); }catch(e){} setTimeout(() => location.reload(), 3000); }   // controllerchange reloads sooner
-    else location.reload();
+    if(w){ try{ w.postMessage("skipWaiting"); }catch(e){} fallbackTimer = setTimeout(reloadNow, UPDATE_FALLBACK_MS); }   // controllerchange reloads sooner
+    else reloadNow();
   };
   // the page may know about the update before the browser has checked sw.js: check now (at most 2 s), so one tap is enough
   if(swReg && !swReg.waiting && !swReg.installing){ Promise.race([swReg.update().catch(()=>{}), new Promise(r => setTimeout(r, 2000))]).then(activate); }
@@ -2114,9 +2428,10 @@ function registerWorker(){
     navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"}).then(reg => {
       swReg = reg;
       const markWaiting = w => { if(w && navigator.serviceWorker.controller){ updateReady = true; renderBanner(); } };
+      const watchInstall = w => { if(w) w.addEventListener("statechange", () => { if(w.state === "installed") markWaiting(w); }); };
       markWaiting(reg.waiting);
-      reg.addEventListener("updatefound", () => { const w = reg.installing;
-        if(w) w.addEventListener("statechange", () => { if(w.state === "installed") markWaiting(w); }); });
+      watchInstall(reg.installing);                            // already installing when register() resolved
+      reg.addEventListener("updatefound", () => watchInstall(reg.installing));
     }).catch(() => {});
     const loadedAt = (window.performance && (performance.timeOrigin || (performance.timing && performance.timing.navigationStart))) || 0;
     navigator.serviceWorker.addEventListener("message", e => {
@@ -2125,7 +2440,7 @@ function registerWorker(){
       if(d.storedAt && loadedAt && d.storedAt < loadedAt) return;   // this page already is that version
       updateReady = true; renderBanner();
     });
-    navigator.serviceWorker.addEventListener("controllerchange", () => { if(reloading) location.reload(); });
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if(reloading) reloadNow(); });
   }catch(e){}
 }
 function checkForUpdate(){
@@ -2136,6 +2451,8 @@ function checkForUpdate(){
   if(swReg && window.fetch){ try{ fetch("./index.html", {cache:"no-cache"}).catch(()=>{}); }catch(e){} }   // the worker revalidates its stored page
 }
 document.addEventListener("visibilitychange", ()=>{
+  if(!document.hidden && lockTest) ltReturnCheck();                 // before anything else: late sound never plays
+  ltSeen();
   if(document.hidden) return;
   settleOldMatch();
   const lv = state.live;
@@ -2146,7 +2463,7 @@ document.addEventListener("visibilitychange", ()=>{
 });
 
 /* ---------- Init ---------- */
-renderSettings(); renderSoundControls(); renderInstallHint();
+renderSettings(); renderSoundControls(); renderInstallHint(); renderLockTest();
 {
   // Resume mid-match: open on Live with the clock at the right time. A match left for more than
   // 3 hours is settled quietly (no toast, no beep) and the app opens on Match.
