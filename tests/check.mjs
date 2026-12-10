@@ -163,7 +163,7 @@ function openPage({ seed, audioPending = false, clipboard = true, share = false,
     audible: rec => { let n = rec.node; while (n && n.kind !== "destination") { if (n.disconnected) return false; n = n.to; } return !!n; },
     // read a Blob made in the page (jsdom has no Blob.arrayBuffer)
     blobBytes: b => new Promise((ok, bad) => { const fr = new w.FileReader(); fr.onload = () => ok(new Uint8Array(fr.result)); fr.onerror = bad; fr.readAsArrayBuffer(b); }),
-    tab: () => ["match", "squad", "live"].find(t => !w.document.querySelector("#tab-" + t).hidden),
+    tab: () => ["match", "squad", "live", "pay"].find(t => !w.document.querySelector("#tab-" + t).hidden),
   });
   return page;
 }
@@ -1675,6 +1675,557 @@ await test("lock test: closed during the test", async () => {
   check(name, ltRec(page, "A") && ltRec(page, "A").closed === true && ltRec(page, "A").running === false, "the record wasn't closed at load");
   return page;
 });
+
+/* ---------- 7. Spec 03: the Pay tab ---------- */
+// Local times in Sofia, so a date taken from toISOString() (UTC) is caught on any machine
+const ORIGINAL_TZ = process.env.TZ;
+process.env.TZ = "Europe/Sofia";
+const WED = new Date(2026, 11, 9, 12).getTime();               // Wednesday 9 December 2026, 12:00 local
+const THU = new Date(2026, 11, 10, 9).getTime();
+const SQUAD_ORDER = ["p1", "p23", "p4", "p5", "p13", "p17", "p3", "p7", "p10", "p8", "p18", "p69", "p72"];
+const TWELVE = SQUAD_ORDER.filter(id => id !== "p72");          // both keepers included
+async function payPage(name, opts = {}) { const page = openPage({ now: WED, ...opts }); await wait(20); checkInit(name, page); return page; }
+const toTab = (page, t) => page.$(`[data-tab="${t}"]`).click();
+const att = (page, id) => { toTab(page, "match"); page.$(`[data-att="${id}"]`).click(); toTab(page, "pay"); };   // tick / untick on Match, back to Pay
+const prow = (page, id) => page.$(`#payRows [data-pay="${id}"]`);
+const rowIds = page => [...page.d.querySelectorAll("#payRows [data-pay]")].map(b => b.dataset.pay);
+const pv = page => page.w.rotaPay.payView();
+const paySt = page => (stored(page.w) || {}).pay;
+const paidOf = (page, id) => { const p = paySt(page); return p && Object.prototype.hasOwnProperty.call(p.paid, id) ? p.paid[id].cents : null; };
+const askOpen = page => !page.$("#askBack").hidden;
+const tapRow = async (page, id) => { prow(page, id).click(); await wait(5); };
+async function answerAlt(page) { await wait(10); page.$("#askAlt").click(); await wait(10); }
+const typeCost = (page, v) => { const i = page.$("#payCost"); i.focus(); i.value = v; i.dispatchEvent(new page.w.Event("input", { bubbles: true })); };
+const commitCost = page => { const i = page.$("#payCost"); i.dispatchEvent(new page.w.Event("change", { bubbles: true })); i.blur(); };
+const setCost = (page, v) => { typeCost(page, v); commitCost(page); };
+const sumText = page => page.$("#paySum").textContent;
+const histBack = async page => { const p = new Promise(r => page.w.addEventListener("popstate", () => setTimeout(r, 0), { once: true })); page.w.history.back(); await p; await wait(5); };
+// a page on Pay with 12 here (everyone but Алекс)
+async function payTwelve(name, opts) { const page = await payPage(name, opts); page.$('[data-att="p72"]').click(); toTab(page, "pay"); return page; }
+
+await test("pay: share and parser (pure)", async () => {
+  const name = "pay: share and parser (pure)";
+  const page = await payPage(name);
+  const R = page.w.rotaPay;
+  check(name, R && ["shareCents", "parseEur", "fmtEur", "costText", "dayOf", "dayText", "payView", "payText"].every(k => typeof R[k] === "function"), "window.rotaPay is missing helpers");
+  // 1. shareCents: rounded up to the next 50 cents
+  const T = [[5000, 10, 500], [5000, 11, 500], [5000, 12, 450], [5000, 13, 400], [5000, 9, 600], [5000, 8, 650], [5000, 7, 750], [5000, 6, 850],
+    [5000, 14, 400], [5000, 16, 350], [4750, 10, 500], [4500, 10, 450], [5000, 1, 5000], [1, 3, 50], [0, 10, 0], [5000, 0, 0]];
+  for (const [c, n, want] of T) check(name, R.shareCents(c, n) === want, `shareCents(${c}, ${n}) = ${R.shareCents(c, n)}, expected ${want}`);
+  let bad = 0, first = "";
+  for (let c = 0; c <= 20000; c++) for (let n = 1; n <= 31; n++) {
+    const r = R.shareCents(c, n);
+    if (r % 50 !== 0 || r * n < c || (r - 50) * n >= c && r > 0) { if (!bad) first = `(${c}, ${n}) = ${r}`; bad++; }
+  }
+  check(name, bad === 0, `shareCents is wrong for ${bad} of 620,031 cases, first ${first}`);
+  // 2. parseEur, costText
+  const P = [["50", 5000], ["47,5", 4750], ["47.50", 4750], [" €50 ", 5000], ["50 €", 5000], ["0", 0], ["1000", 100000],
+    ["4.555", null], ["abc", null], ["", null], ["47,", null], ["-5", null], ["5000", null], ["1,000.50", null], ["5e1", null]];
+  for (const [t, want] of P) check(name, R.parseEur(t) === want, `parseEur("${t}") = ${R.parseEur(t)}, expected ${want}`);
+  check(name, R.costText(5000) === "50" && R.costText(4750) === "47.50", `costText: ${R.costText(5000)}, ${R.costText(4750)}`);
+  // 3. fmtEur
+  for (const [c, want] of [[450, "€4.50"], [5000, "€50.00"], [0, "€0.00"], [5, "€0.05"]]) check(name, R.fmtEur(c) === want, `fmtEur(${c}) = ${R.fmtEur(c)}`);
+  // 4. dates: local, no locale
+  check(name, R.dayOf(WED) === "2026-12-09" && R.dayText("2026-12-09") === "Wed 9 Dec" && R.dayText("2026-12-02") === "Wed 2 Dec",
+    `dayOf/dayText: ${R.dayOf(WED)}, ${R.dayText("2026-12-09")}`);
+  check(name, R.dayOf(new Date(2026, 11, 10, 0, 30).getTime()) === "2026-12-10", `00:30 local is ${R.dayOf(new Date(2026, 11, 10, 0, 30).getTime())}`);
+  reportErrors(name, page); page.close();
+  // the page's own day: a mark at 00:30 local belongs to that local date
+  const night = await payTwelve(name, { now: new Date(2026, 11, 10, 0, 30).getTime() });
+  await tapRow(night, "p3");
+  check(name, paySt(night) && paySt(night).day === "2026-12-10", `a mark at 00:30 on 10 Dec has day ${paySt(night) && paySt(night).day}`);
+  return night;
+});
+
+await test("pay: basics", async () => {
+  const name = "pay: basics";
+  const page = await payPage(name);
+  page.$('[data-att="p72"]').click();                          // 12 here, both keepers included
+  await makeLineups(page);
+  toTab(page, "pay");
+  check(name, page.tab() === "pay" && page.$('[data-tab="pay"]').getAttribute("aria-selected") === "true", "the Pay tab didn't open from the tab bar");
+  check(name, /€4\.50 each/.test(sumText(page)) && /12 people · €50\.00 match/.test(sumText(page)), `summary: "${sumText(page)}"`);
+  check(name, /€50\.00 still to collect for the pitch/.test(sumText(page)) && /Paid 0 of 12 · €0\.00 in/.test(sumText(page)), `pitch / progress: "${sumText(page)}"`);
+  check(name, isDeepStrictEqual(rowIds(page), TWELVE), `rows not in squad order: ${rowIds(page).join(",")}`);
+  check(name, rowIds(page).every(id => prow(page, id).getAttribute("aria-pressed") === "false"), "rows without aria-pressed=false");
+  check(name, /Not paid/.test(prow(page, "p3").textContent) && prow(page, "p3").querySelector("b") && prow(page, "p3").querySelector("b").textContent === "€4.50", `unpaid row: "${prow(page, "p3").textContent}"`);
+  await tapRow(page, "p3");
+  check(name, !askOpen(page), "marking a payment asked");
+  check(name, prow(page, "p3").getAttribute("aria-pressed") === "true" && /Paid €4\.50 ✓/.test(prow(page, "p3").textContent), `paid row: "${prow(page, "p3").textContent}"`);
+  check(name, rowIds(page).indexOf("p3") === 6, "the row moved when tapped");
+  const s1 = paySt(page);
+  check(name, s1 && s1.paid.p3 && s1.paid.p3.cents === 450 && s1.paid.p3.name === "Тишо" && s1.share === 450 && s1.day === "2026-12-09", `saved: ${JSON.stringify(s1)}`);
+  check(name, /Paid 1 of 12 · €4\.50 in/.test(sumText(page)) && /€45\.50 still to collect/.test(sumText(page)), `after a mark: "${sumText(page)}"`);
+  const all = stored(page.w);
+  check(name, all.stale === false && !page.$("#results .stale") && all.live == null, `the Pay tab touched the plan: stale ${all.stale}, live ${JSON.stringify(all.live)}`);
+  // reload on Pay: the mark is kept, same place
+  const again = await payPage(name, { seed: all, history: [{ tab: "pay" }] });
+  check(name, again.tab() === "pay" && prow(again, "p3") && prow(again, "p3").getAttribute("aria-pressed") === "true" && rowIds(again).indexOf("p3") === 6, "the mark didn't survive a reload");
+  reportErrors(name, page); page.close();
+  // tap again: asks; Cancel keeps it; Not paid removes it
+  await tapRow(again, "p3");
+  check(name, askOpen(again) && again.$("#askMsg").textContent === "Mark Тишо as not paid?" && again.$("#askYes").textContent === "Not paid", `box: "${again.$("#askMsg").textContent}"`);
+  check(name, again.$("#askAlt").hidden, "a third button on the unmark box");
+  await answer(again, false);
+  check(name, paidOf(again, "p3") === 450 && prow(again, "p3").getAttribute("aria-pressed") === "true", "Cancel removed the payment");
+  await tapRow(again, "p3"); await answer(again, true);
+  check(name, paidOf(again, "p3") === null && prow(again, "p3").getAttribute("aria-pressed") === "false", "Not paid didn't remove the payment");
+  const s2 = stored(again.w);
+  check(name, s2.stale === false && s2.live == null && !again.$("#results .stale"), "unmarking touched the plan");
+  return again;
+});
+
+await test("pay: announced price", async () => {
+  const name = "pay: announced price";
+  const page = await payTwelve(name);
+  await tapRow(page, "p3");
+  check(name, paySt(page).share === 450, `share after the first mark: ${paySt(page).share}`);
+  att(page, "p69");                                            // 11 here: today's numbers give €5.00
+  check(name, /With 11 people it would be €5\.00 each\./.test(page.$("#payPrice").textContent) && page.$("#payUse"), `price box: "${page.$("#payPrice").textContent}"`);
+  check(name, /Paid €4\.50 ✓/.test(prow(page, "p3").textContent) && /€4\.50 each/.test(sumText(page)), `the paid row or the share changed: "${prow(page, "p3").textContent}"`);
+  await tapRow(page, "p10");
+  check(name, paidOf(page, "p10") === 450, `a new mark recorded ${paidOf(page, "p10")}, expected the announced 450`);
+  await tapRow(page, "p10"); await answer(page, true);          // back to one record
+  page.$("#payUse").click(); await wait(5);
+  check(name, askOpen(page) && paySt(page).share === 450, "Use changed the share without asking");
+  check(name, page.$("#askMsg").textContent === "Change the share to €5.00 for everyone? 1 who paid €4.50 then owes €0.50." && page.$("#askYes").textContent === "Use €5.00",
+    `Use box: "${page.$("#askMsg").textContent}"`);
+  await answer(page, true);
+  const v = pv(page);
+  check(name, paySt(page).share === 500 && /owes €0\.50/.test(prow(page, "p3").textContent), `after Use: share ${paySt(page).share}, row "${prow(page, "p3").textContent}"`);
+  check(name, v.people === 11 && v.due === 5500 && v.inHere === 450 && v.owed === 5050 && v.back === 0, `numbers: ${JSON.stringify({ people: v.people, due: v.due, inHere: v.inHere, owed: v.owed, back: v.back })}`);
+  check(name, !page.$("#payUse"), "the price box stays after Use");
+  await tapRow(page, "p4");
+  check(name, paidOf(page, "p4") === 500, `a mark after Use recorded ${paidOf(page, "p4")}`);
+  // the three-button box
+  await tapRow(page, "p3");
+  check(name, askOpen(page) && page.$("#askMsg").textContent === "Тишо paid €4.50. The share is now €5.00.", `box: "${page.$("#askMsg").textContent}"`);
+  check(name, page.$("#askYes").textContent === "Paid the extra €0.50" && !page.$("#askAlt").hidden && page.$("#askAlt").textContent === "Not paid at all" && hasClass(page.$("#askBtns"), "three"),
+    `buttons: "${page.$("#askYes").textContent}", "${page.$("#askAlt").textContent}", stacked ${hasClass(page.$("#askBtns"), "three")}`);
+  await answer(page, false);
+  check(name, paidOf(page, "p3") === 450, "Cancel changed the record");
+  await tapRow(page, "p3"); await answer(page, true);
+  check(name, paidOf(page, "p3") === 500 && /Paid €5\.00 ✓/.test(prow(page, "p3").textContent), `"Paid the extra" left ${paidOf(page, "p3")}`);
+  reportErrors(name, page); page.close();
+
+  // "Not paid at all"
+  const b = await payTwelve(name);
+  await tapRow(b, "p3"); att(b, "p69");
+  b.$("#payUse").click(); await answer(b, true);
+  await tapRow(b, "p3"); await answerAlt(b);
+  check(name, paidOf(b, "p3") === null && paySt(b).share === null && paySt(b).day === null, `"Not paid at all": ${JSON.stringify(paySt(b))}`);
+  reportErrors(name, b); b.close();
+
+  // the other direction: one more here → €4.00, money back
+  const c = await payTwelve(name);
+  await tapRow(c, "p3"); att(c, "p72");
+  check(name, /With 13 people it would be €4\.00 each\./.test(c.$("#payPrice").textContent), `price box: "${c.$("#payPrice").textContent}"`);
+  c.$("#payUse").click(); await wait(5);
+  check(name, c.$("#askMsg").textContent === "Change the share to €4.00 for everyone? 1 who paid €4.50 is owed €0.50 back.", `Use box: "${c.$("#askMsg").textContent}"`);
+  await answer(c, true);
+  check(name, /€0\.50 back/.test(prow(c, "p3").textContent) && pv(c).back === 50 && /€0\.50 to give back/.test(sumText(c)), `row "${prow(c, "p3").textContent}", summary "${sumText(c)}"`);
+  await tapRow(c, "p3");
+  check(name, c.$("#askYes").textContent === "Gave €0.50 back", `button: "${c.$("#askYes").textContent}"`);
+  await answer(c, true);
+  check(name, paidOf(c, "p3") === 400, `"Gave €0.50 back" left ${paidOf(c, "p3")}`);
+  // the cost changed after a mark
+  setCost(c, "60");
+  check(name, /With a cost of €60\.00 it would be €5\.00 each\./.test(c.$("#payPrice").textContent), `price box after a cost change: "${c.$("#payPrice").textContent}"`);
+  return c;
+});
+
+await test("pay: not paying today", async () => {
+  const name = "pay: not paying today";
+  const page = await payPage(name);
+  page.$('[data-att="p72"]').click();
+  await makeLineups(page);
+  toTab(page, "pay");
+  page.$("#payWho").click();
+  const chip = page.$('#payChips [data-skip="p23"]');
+  check(name, chip && chip.getAttribute("aria-pressed") === "true" && page.d.querySelectorAll("#payChips [data-skip]").length === 12, "no chip panel with everyone here pressed");
+  chip.click(); await wait(5);
+  check(name, !askOpen(page), "skipping someone who hasn't paid asked");
+  check(name, pv(page).people === 11 && /€5\.00 each/.test(sumText(page)) && /11 people/.test(sumText(page)), `after skipping: "${sumText(page)}"`);
+  check(name, !prow(page, "p23") && /Not paying: Веско/.test(page.$("#payMore").textContent), `skipped player still a row, or no "Not paying": "${page.$("#payMore").textContent}"`);
+  const s = stored(page.w);
+  check(name, s.present.p23 === true && s.stale === false && s.pay.skip.p23 === true, `attendance or plan changed: present ${s.present.p23}, stale ${s.stale}`);
+  // skip a paid player: asks; the record goes to "Paid, not on the list"
+  await tapRow(page, "p3");
+  page.$('#payChips [data-skip="p3"]').click(); await wait(5);
+  check(name, askOpen(page) && page.$("#askMsg").textContent === "Тишо has paid €5.00. Leave them out of the split anyway? Their payment stays on the sheet.", `box: "${page.$("#askMsg").textContent}"`);
+  await answer(page, true);
+  check(name, !prow(page, "p3") && /Paid, not on the list:\s*Тишо €5\.00/.test(page.$("#payGone").textContent) && paidOf(page, "p3") === 500, `gone: "${page.$("#payGone").textContent}"`);
+  check(name, pv(page).people === 10 && pv(page).inGone === 500, `people ${pv(page).people}, inGone ${pv(page).inGone}`);
+  page.$('#payChips [data-skip="p3"]').click(); await wait(5);
+  check(name, prow(page, "p3") && prow(page, "p3").getAttribute("aria-pressed") === "true" && !page.$("#payGone").textContent, "unskipping didn't bring the paid row back");
+  check(name, stored(page.w).stale === false, "skipping marked the plan out of date");
+  return page;
+});
+
+await test("pay: paid, not on the list", async () => {
+  const name = "pay: paid, not on the list";
+  const page = await payTwelve(name);
+  await tapRow(page, "p3");
+  att(page, "p3");                                             // unticked on Match after paying
+  const v = pv(page);
+  check(name, !prow(page, "p3") && v.people === 11 && v.inGone === 450 && v.inHere === 0 && v.toPitch === 4550, `numbers: people ${v.people}, inGone ${v.inGone}, toPitch ${v.toPitch}`);
+  check(name, /€45\.50 still to collect for the pitch/.test(sumText(page)) && /\+ €4\.50 from people not on the list/.test(sumText(page)), `summary: "${sumText(page)}"`);
+  check(name, /€5\.00 each/.test(sumText(page)) || /€4\.50 each/.test(sumText(page)), "no share shown");
+  const g = page.$('#payGone [data-gone="p3"]');
+  check(name, g && /Тишо €4\.50/.test(g.textContent), `gone button: "${page.$("#payGone").textContent}"`);
+  g.click(); await wait(5);
+  check(name, page.$("#askMsg").textContent === "Remove Тишо's €4.50 from the sheet?", `box: "${page.$("#askMsg").textContent}"`);
+  await answer(page, true);
+  check(name, paidOf(page, "p3") === null && !page.$("#payGone").textContent, "the record wasn't removed");
+  // removed from the squad: same, with the stored name
+  await tapRow(page, "p10");                                   // €5.00: 11 here and no record left, so the share follows again
+  toTab(page, "squad"); page.$('[data-del="p10"]').click(); await answer(page, true);
+  toTab(page, "pay");
+  check(name, /Paid, not on the list:\s*Боби €5\.00/.test(page.$("#payGone").textContent) && pv(page).inGone === 500, `removed player: "${page.$("#payGone").textContent}"`);
+  return page;
+});
+
+await test("pay: cost box", async () => {
+  const name = "pay: cost box";
+  const page = await payTwelve(name);
+  const inp = page.$("#payCost");
+  check(name, inp.value === "50" && inp.getAttribute("inputmode") === "decimal" && inp.type === "text", `cost box: "${inp.value}", ${inp.getAttribute("inputmode")}`);
+  typeCost(page, "47,5");
+  check(name, paySt(page).cost === 4750 && /€4\.00 each/.test(sumText(page)), `after typing 47,5: cost ${paySt(page).cost}, "${sumText(page)}"`);
+  check(name, page.$("#payCost") === inp && page.d.activeElement === inp, "the cost box was replaced or lost the focus while typing");
+  check(name, inp.value === "47,5", `the box was rewritten while typing: "${inp.value}"`);
+  typeCost(page, "47,");                                       // on the way to another amount: nothing changes
+  check(name, paySt(page).cost === 4750 && /€4\.00 each/.test(sumText(page)), "a half-typed amount changed the shares");
+  typeCost(page, "47,5");
+  const before = [...page.d.querySelectorAll("#payRows [data-pay]")];
+  commitCost(page);
+  check(name, inp.value === "47.50", `after change the box shows "${inp.value}"`);
+  const after = [...page.d.querySelectorAll("#payRows [data-pay]")];
+  check(name, after.length === before.length && after.every((b, i) => b === before[i]), "the rows were rebuilt on change (a tap that left the box would be lost)");
+  setCost(page, "abc");
+  check(name, paySt(page).cost === 4750 && inp.value === "47.50" && page.$("#toast").textContent === "Not an amount. Kept €47.50.", `"abc": cost ${paySt(page).cost}, box "${inp.value}", toast "${page.$("#toast").textContent}"`);
+  setCost(page, "5000");
+  check(name, paySt(page).cost === 4750 && inp.value === "47.50", `"5000" changed the cost to ${paySt(page).cost}`);
+  const again = await payPage(name, { seed: stored(page.w), history: [{ tab: "pay" }] });
+  check(name, again.$("#payCost").value === "47.50", `after a reload the box shows "${again.$("#payCost").value}"`);
+  reportErrors(name, again); again.close();
+  setCost(page, "0");
+  check(name, /Nothing to pay\./.test(sumText(page)) && rowIds(page).every(id => prow(page, id).disabled), `cost 0: "${sumText(page)}", rows disabled ${rowIds(page).every(id => prow(page, id).disabled)}`);
+  check(name, paySt(page).cost === 0, `cost 0 saved as ${paySt(page).cost}`);
+  return page;
+});
+
+await test("pay: the sheet's day", async () => {
+  const name = "pay: the sheet's day";
+  const page = await payTwelve(name);
+  await tapRow(page, "p3"); await tapRow(page, "p10");
+  check(name, paySt(page).day === "2026-12-09" && page.$("#payFrozen").hidden && page.$("#payToMatch"), "day not set, or a frozen box on the same day");
+  page.now = THU;                                              // the next day: attendance for the next match
+  toTab(page, "match"); page.$("#allOut").click();
+  for (const id of ["p4", "p5", "p13"]) page.$(`[data-att="${id}"]`).click();
+  toTab(page, "pay");
+  check(name, isDeepStrictEqual(rowIds(page), TWELVE), `the frozen sheet followed Match: ${rowIds(page).join(",")}`);
+  check(name, !page.$("#payFrozen").hidden && page.$("#payFrozen").textContent.includes("Sheet from Wed 9 Dec. Attendance changes on Match don't change it."), `frozen box: "${page.$("#payFrozen").textContent}"`);
+  check(name, !page.$("#payToMatch"), "the Match link shows on a frozen sheet");
+  await tapRow(page, "p18");
+  check(name, paidOf(page, "p18") === 450, "a late payment couldn't be marked on the frozen sheet");
+  page.$("#payClearTop").click(); await wait(5);
+  check(name, page.$("#askMsg").textContent === "Clear the sheet from Wed 9 Dec? The cost stays €50.00." && page.$("#askYes").textContent === "Clear marks", `box: "${page.$("#askMsg").textContent}"`);
+  await answer(page, true);
+  const s = paySt(page);
+  check(name, isDeepStrictEqual(rowIds(page), ["p4", "p5", "p13"]) && page.$("#payFrozen").hidden, `after Clear marks: ${rowIds(page).join(",")}`);
+  check(name, s.day === null && s.share === null && s.list === null && isDeepStrictEqual(s.skip, {}) && isDeepStrictEqual(s.paid, {}) && s.cost === 5000, `after Clear marks: ${JSON.stringify(s)}`);
+  // the only record removed: no day, no share
+  await tapRow(page, "p4");
+  check(name, paySt(page).day === "2026-12-10" && paySt(page).share === 1700, `a mark on Thursday: ${JSON.stringify(paySt(page))}`);
+  await tapRow(page, "p4"); await answer(page, true);
+  check(name, paySt(page).day === null && paySt(page).share === null, `after the only record went: day ${paySt(page).day}, share ${paySt(page).share}`);
+  // left open on Pay overnight: the frozen box comes with the next visibilitychange
+  await tapRow(page, "p4");
+  page.now = new Date(2026, 11, 11, 8).getTime();
+  page.tick();
+  check(name, !page.$("#payFrozen").hidden && /Sheet from Thu 10 Dec/.test(page.$("#payFrozen").textContent), "the frozen box didn't appear when the page was shown again");
+  // Clear marks on today's sheet: its own wording, in the button row
+  const t = await payTwelve(name, { now: THU });
+  await tapRow(t, "p3");
+  t.$("#payClear").click(); await wait(5);
+  check(name, t.$("#askMsg").textContent === "Clear the payment sheet? The cost stays €50.00.", `box: "${t.$("#askMsg").textContent}"`);
+  await answer(t, true);
+  check(name, paidOf(t, "p3") === null && paySt(t).day === null, "Clear marks didn't clear today's sheet");
+  reportErrors(name, t); t.close();
+  return page;
+});
+
+await test("pay: late arrival", async () => {
+  const name = "pay: late arrival";
+  const page = await payPage(name);
+  page.$('[data-att="p72"]').click();
+  await makeLineups(page);
+  page.$("#goLive").click();
+  await kickOff(page);
+  page.$("#lvLate").click();
+  page.$('[data-pick="p72"]').click(); await answer(page, true);
+  const s = stored(page.w);
+  check(name, s.result.players.some(p => p.id === "p72"), "the late arrival wasn't added to the plan");
+  check(name, s.present.p72 === true && s.stale === false, `late arrival: present ${s.present.p72}, stale ${s.stale}`);
+  toTab(page, "pay");
+  check(name, prow(page, "p72") && pv(page).people === 13 && /€4\.00 each/.test(sumText(page)), `the late arrival isn't on Pay: "${sumText(page)}"`);
+  return page;
+});
+
+await test("pay: group-chat text", async () => {
+  const name = "pay: group-chat text";
+  const page = await payPage(name);
+  present(page, ["p3", "p10", "p8", "p18", "p69"]);
+  toTab(page, "pay");
+  setCost(page, "20");
+  for (const id of ["p3", "p10", "p69"]) await tapRow(page, id);      // €4.00 each with five
+  att(page, "p69");                                              // Динко paid and is no longer here
+  page.$("#payUse").click(); await answer(page, true);           // €5.00 with four
+  await tapRow(page, "p10"); await answer(page, true);           // Боби paid the extra
+  const want = ["Pitch money · Wed 9 Dec", "€5.00 each (€20.00, 4 people)", "Not paid yet (2): Ясен, Ники", "Paid (2): Тишо, Боби",
+    "Still owe €1.00: Тишо", "Paid, not on the list: Динко €4.00"].join("\n");
+  const text = page.w.rotaPay.payText();
+  check(name, text === want, `text:\n${text}\nexpected:\n${want}`);
+  check(name, !/[_*]/.test(text), "the text has _ or *");
+  page.$("#payCopy").click(); await flush();
+  check(name, page.clipboardText === want && /Copied/.test(page.$("#toast").textContent), `copied: "${page.clipboardText}"`);
+  check(name, !page.$("#payShare"), "Share shows although this phone can't share");
+  reportErrors(name, page); page.close();
+  // everyone paid; rounded up; Share
+  const all = await payTwelve(name, { share: true });
+  check(name, /^Pitch money · Wed 9 Dec\n€4\.50 each \(€50\.00, 12 people, rounded up: €4\.00 over\)\nNot paid yet \(12\): Жорката, Веско, /.test(all.w.rotaPay.payText()), `text: "${all.w.rotaPay.payText()}"`);
+  for (const id of TWELVE) await tapRow(all, id);
+  check(name, all.w.rotaPay.payText() === "Pitch money · Wed 9 Dec\n€4.50 each (€50.00, 12 people, rounded up: €4.00 over)\nEveryone has paid.", `everyone paid: "${all.w.rotaPay.payText()}"`);
+  check(name, /Everyone has paid · €54\.00/.test(sumText(all)) && /Pitch covered · €4\.00 over/.test(sumText(all)) && hasClass(all.$("#payCopy"), "solid"), `everyone paid on the tab: "${sumText(all)}"`);
+  all.$("#payShare").click(); await flush();
+  check(name, all.shared.length === 1 && all.shared[0].title === "Pitch money" && all.shared[0].text === all.w.rotaPay.payText(), `shared: ${JSON.stringify(all.shared[0])}`);
+  // an empty list: Copy and Share disabled
+  toTab(all, "match"); all.$("#allOut").click(); toTab(all, "pay");
+  check(name, all.$("#payCopy").disabled && all.$("#payShare").disabled, "Copy or Share enabled with nobody on the list");
+  check(name, /Mark who's here on the Match tab first\./.test(sumText(all)) && all.$("#payHere"), `empty list: "${sumText(all)}"`);
+  all.$("#payHere").click();
+  check(name, all.tab() === "match", "Who's here didn't open Match");
+  reportErrors(name, all); all.close();
+  // a copy that fails opens the copy-by-hand box
+  const no = await payTwelve(name, { clipboard: false, execCommandResult: false });
+  no.$("#payCopy").click(); await flush();
+  check(name, visibleInPage(no.$("#textBox")) && no.$("#tbText").value.startsWith("Pitch money"), "no copy-by-hand box when copying failed");
+  return no;
+});
+
+await test("pay: history", async () => {
+  const name = "pay: history";
+  const page = await payPage(name);
+  toTab(page, "pay");
+  await histBack(page);
+  check(name, page.tab() === "match", `Back from Pay went to ${page.tab()}`);
+  toTab(page, "pay");
+  toTab(page, "match"); await wait(10);
+  check(name, page.tab() === "match" && page.w.history.state && page.w.history.state.tab === "match", `on Pay, the Match tab: tab ${page.tab()}, history ${JSON.stringify(page.w.history.state)}`);
+  reportErrors(name, page); page.close();
+  const h = await payPage(name);
+  for (const t of ["pay", "squad", "pay", "live"]) toTab(h, t);
+  check(name, h.w.history.length === 2 && h.tab() === "live", `Match → Pay → Squad → Pay → Live: history length ${h.w.history.length}`);
+  reportErrors(name, h); h.close();
+  const r = await payPage(name, { history: [{ tab: "pay" }] });
+  check(name, r.tab() === "pay" && r.w.history.length === 2 && r.w.history.state.tab === "pay", `reload on Pay: tab ${r.tab()}, length ${r.w.history.length}`);
+  reportErrors(name, r); r.close();
+  const md = await payPage(name, { history: [{ tab: "pay" }, { tab: "pay", modal: true }] }); await wait(20);
+  check(name, md.tab() === "pay" && md.w.history.state && md.w.history.state.tab === "pay" && !md.w.history.state.modal, "reload on Pay with a box open: not on the Pay entry");
+  await histBack(md);
+  check(name, md.tab() === "match", `Back after a reload with a box open went to ${md.tab()}`);
+  reportErrors(name, md); md.close();
+  // a dialog on Pay, then Back
+  const d = await payTwelve(name);
+  await tapRow(d, "p3"); await tapRow(d, "p3");
+  check(name, askOpen(d) && d.w.history.state && d.w.history.state.modal && d.w.history.state.tab === "pay", `the box's history entry: ${JSON.stringify(d.w.history.state)}`);
+  await histBack(d);
+  check(name, !askOpen(d) && d.tab() === "pay" && paidOf(d, "p3") === 450, `Back with a box open on Pay: open ${askOpen(d)}, tab ${d.tab()}, record ${paidOf(d, "p3")}`);
+  reportErrors(name, d); d.close();
+  // a reload during a match opens Live, also from Pay
+  const s = await savedPlan();
+  const live = await payPage(name, { seed: { ...s, live: liveAt(WED - 60000) }, history: [{ tab: "pay" }] });
+  check(name, live.tab() === "live", `a reload on Pay during a match opened ${live.tab()}`);
+  return live;
+});
+
+await test("pay: saved data", async () => {
+  const name = "pay: saved data";
+  const s = await savedState();
+  const DEF = { cost: 5000, share: null, basis: null, day: null, list: null, skip: {}, paid: {} };
+  const load = async pay => { const seed = { ...s }; if (pay === undefined) delete seed.pay; else seed.pay = pay;
+    const p = await payPage(name, { seed }); toTab(p, "pay"); p.$("#allIn").click(); return p; };
+  for (const bad of [undefined, "x", [], null, 7]) {
+    const p = await load(bad);
+    check(name, isDeepStrictEqual(paySt(p), DEF), `pay ${JSON.stringify(bad)} → ${JSON.stringify(paySt(p))}`);
+    reportErrors(name, p); p.close();
+  }
+  const g = await load({ cost: "x", share: -5, day: "yesterday", list: {}, skip: [], paid: { p3: { cents: "x", name: "Т" }, p10: { cents: 450, name: 5 } } });
+  const gs = paySt(g);
+  check(name, gs.cost === 5000 && gs.day === null && gs.list === null && isDeepStrictEqual(gs.skip, {}) && !("p3" in gs.paid) && gs.paid.p10 && gs.paid.p10.name === "", `garbage repaired: ${JSON.stringify(gs)}`);
+  check(name, gs.share === null, `share -5 kept: ${gs.share}`);
+  check(name, !/NaN|undefined/.test(g.$("#tab-pay").textContent), `the tab shows NaN/undefined: "${g.$("#tab-pay").textContent}"`);
+  reportErrors(name, g); g.close();
+  // paid: [] is repaired, so a new mark is saved
+  const a = await load({ ...DEF, paid: [] });
+  await tapRow(a, "p3");
+  check(name, paidOf(a, "p3") === 400 && !Array.isArray(paySt(a).paid), `with paid: [] a mark wasn't saved: ${JSON.stringify(paySt(a))}`);
+  reportErrors(name, a); a.close();
+  // only a record with no other record left: share and day go
+  const lone = await load({ ...DEF, share: 450, day: "2026-12-09", paid: { p3: { cents: "x" } } });
+  check(name, paySt(lone).share === null && paySt(lone).day === null, `no records but share/day kept: ${JSON.stringify(paySt(lone))}`);
+  reportErrors(name, lone); lone.close();
+  // ids "constructor" and "toString" (they pass Restore's id pattern) are not paid
+  const odd = { ...s, squad: s.squad.concat([{ id: "constructor", num: 90, name: "Ко", pos: "FWD", alt: [], pr: "normal" }, { id: "toString", num: 91, name: "То", pos: "FWD", alt: [], pr: "normal" }]),
+    present: { ...s.present, constructor: true, toString: true } };
+  delete odd.pay;
+  const o = await payPage(name, { seed: odd }); toTab(o, "pay");
+  check(name, prow(o, "constructor") && prow(o, "constructor").getAttribute("aria-pressed") === "false" && prow(o, "toString").getAttribute("aria-pressed") === "false" && pv(o).paidCount === 0,
+    `"constructor"/"toString" read as paid: ${pv(o).paidCount}`);
+  await tapRow(o, "constructor");
+  check(name, paidOf(o, "constructor") === shareOf(15), `marking "constructor": ${JSON.stringify(paySt(o).paid)}`);
+  return o;
+});
+function shareOf(n) { return Math.ceil(5000 / (n * 50)) * 50; }
+
+await test("pay: banner", async () => {
+  const name = "pay: banner";
+  const page = await livePage(name, { now: WED });
+  await kickOff(page);
+  const r = stored(page.w).result, first = r.shifts[changeStarts(r)[0]].start, hs = halfSecOf(r);
+  toTab(page, "pay");
+  goTo(page, first * 60 + 1);
+  check(name, page.tab() === "pay" && !page.$("#banner").hidden && hasClass(page.$("#banner"), "now"), `no Change now banner on Pay: "${page.$("#banner").className}"`);
+  page.$("#banner button").click();
+  check(name, page.tab() === "live", "the banner didn't open Live from Pay");
+  page.$("#lvDone").click();
+  toTab(page, "pay");
+  goTo(page, hs + 1);
+  check(name, hasClass(page.$("#banner"), "ht") && /Half-time/.test(page.$("#banner").textContent), `no half-time banner on Pay: "${page.$("#banner").textContent}"`);
+  reportErrors(name, page); page.close();
+  const up = await payPage(name, { sw: "waiting" }); await wait(10);
+  toTab(up, "pay");
+  check(name, hasClass(up.$("#banner"), "update") && /New version/.test(up.$("#banner").textContent), `no update banner on Pay: "${up.$("#banner").textContent}"`);
+  return up;
+});
+
+await test("pay: names escaped", async () => {
+  const name = "pay: names escaped";
+  const evil = '"><img src=x onerror=alert(1)>';
+  const page = await payTwelve(name);
+  toTab(page, "squad");
+  const n = page.d.querySelector('.prow[data-id="p3"] .name'); n.value = evil; n.dispatchEvent(new page.w.Event("input", { bubbles: true }));
+  toTab(page, "pay");
+  check(name, prow(page, "p3").querySelector(".pn").textContent === evil && page.d.querySelectorAll("img").length === 0, `row: "${prow(page, "p3").innerHTML}"`);
+  await tapRow(page, "p3");
+  page.$("#payWho").click();
+  check(name, page.$('#payChips [data-skip="p3"]').textContent.includes(evil) && page.d.querySelectorAll("img").length === 0, "the skip chip wrote the name as HTML");
+  await tapRow(page, "p3");
+  check(name, page.$("#askMsg").textContent === `Mark ${evil} as not paid?` && page.d.querySelectorAll("img").length === 0, `box: "${page.$("#askMsg").innerHTML}"`);
+  await answer(page, false);
+  page.$('#payChips [data-skip="p3"]').click(); await answer(page, true);          // skipped: listed as "Not paying"
+  check(name, page.$("#payMore").textContent.includes(`Not paying: ${evil}`) && page.d.querySelectorAll("img").length === 0, "\"Not paying\" wrote the name as HTML");
+  page.$('#payChips [data-skip="p3"]').click();
+  toTab(page, "squad"); page.$('[data-del="p3"]').click(); await answer(page, true);
+  toTab(page, "pay");
+  check(name, page.$('#payGone [data-gone="p3"]') && page.$('#payGone [data-gone="p3"]').textContent === `${evil} €4.50` && page.d.querySelectorAll("img").length === 0,
+    `"Paid, not on the list": "${page.$("#payGone").innerHTML}"`);
+  return page;
+});
+
+await test("pay: backup and squad reset", async () => {
+  const name = "pay: backup and squad reset";
+  const page = await payTwelve(name);
+  await tapRow(page, "p3");
+  page.$("#payWho").click(); page.$('#payChips [data-skip="p23"]').click(); await wait(5);
+  const keep = p => ({ cost: p.cost, share: p.share, day: p.day, skip: p.skip, paid: p.paid });
+  const before = keep(paySt(page));
+  toTab(page, "squad");
+  page.$("#backup").click(); await flush(); await flush();
+  const code = page.clipboardText || "";
+  let decoded = null; try { decoded = JSON.parse(Buffer.from(code.slice(6), "base64url").toString("utf8")); } catch (e) {}
+  check(name, decoded && decoded.squad && !("pay" in decoded), `the backup line: ${decoded ? Object.keys(decoded).join(",") : code.slice(0, 30)}`);
+  page.$("#restore").click();
+  page.$("#tbText").value = code; page.$("#tbText").dispatchEvent(new page.w.Event("input", { bubbles: true }));
+  page.$("#tbOk").click(); await answer(page, true);
+  check(name, isDeepStrictEqual(keep(paySt(page)), before), `Restore changed the sheet: ${JSON.stringify(paySt(page))}`);
+  page.$("#resetSquad").click(); await answer(page, true);
+  check(name, isDeepStrictEqual(keep(paySt(page)), before), `Reset squad changed the sheet: ${JSON.stringify(paySt(page))}`);
+  toTab(page, "pay");
+  check(name, pv(page).people === 12 && prow(page, "p3").getAttribute("aria-pressed") === "true", `after Reset (13 here, Веско skipped): ${pv(page).people} people`);
+  return page;
+});
+
+await test("pay: ask with two and three buttons", async () => {
+  const name = "pay: ask with two and three buttons";
+  const page = await payPage(name);
+  toTab(page, "squad");
+  page.$('[data-del="p72"]').click(); await wait(5);
+  check(name, askOpen(page) && page.$("#askAlt").hidden && !hasClass(page.$("#askBtns"), "three") && page.$("#askYes").textContent === "Remove", "the squad's delete box isn't the two-button box");
+  await answer(page, false);
+  check(name, stored(page.w) === null || stored(page.w).squad.some(p => p.id === "p72"), "Cancel removed the player");
+  // three buttons, then a two-button box again: the third button is gone
+  toTab(page, "pay");
+  await tapRow(page, "p3"); att(page, "p72"); page.$("#payUse").click(); await answer(page, true);
+  await tapRow(page, "p3");
+  check(name, !page.$("#askAlt").hidden && hasClass(page.$("#askBtns"), "three"), "the three-button box isn't stacked");
+  await answer(page, false);
+  page.$("#payClear").click(); await wait(5);
+  check(name, page.$("#askAlt").hidden && !hasClass(page.$("#askBtns"), "three"), "the third button stays on the next box");
+  await answer(page, false);
+  return page;
+});
+
+// I6: a random sequence of everything the coach can do on Pay (and attendance), checking the books after each step
+await test("pay: random sequence", async () => {
+  const name = "pay: random sequence";
+  let seed = 20261209;
+  const rnd = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const page = await payPage(name);
+  toTab(page, "pay");
+  const visible = page => ["#payFrozen", "#payPrice", "#paySum", "#payRows", "#payGone"].map(s => page.$(s).hidden ? "" : page.$(s).textContent).join("|") + "|" + page.$("#payCost").value;
+  const counts = {};
+  let reopened = 0;
+  for (let step = 0; step < 300 && failures.length < 200; step++) {
+    const v0 = pv(page);
+    const unpaid = v0.rows.filter(r => !r.rec), atShare = v0.rows.filter(r => r.rec && r.rec.cents === v0.share), differ = v0.rows.filter(r => r.rec && r.rec.cents !== v0.share);
+    const acts = ["mark", "mark", "mark", "unmark", "topup", "notpaid", "use", "tick", "tick", "skip", "cost"];
+    const act = pick(acts), zero = v0.cost === 0 || v0.share === 0;
+    let ran = true;
+    if (act === "mark" && unpaid.length && !zero) await tapRow(page, pick(unpaid).id);
+    else if (act === "unmark" && atShare.length) { await tapRow(page, pick(atShare).id); await answer(page, true); }
+    else if (act === "topup" && differ.length) { await tapRow(page, pick(differ).id); await answer(page, true); }
+    else if (act === "notpaid" && differ.length) { await tapRow(page, pick(differ).id); await answerAlt(page); }
+    else if (act === "use" && page.$("#payUse")) { page.$("#payUse").click(); await answer(page, true); }
+    else if (act === "tick") att(page, pick(SQUAD_ORDER));
+    else if (act === "skip" && v0.cands.length) {
+      if (!page.$("#payChips")) page.$("#payWho").click();
+      page.$(`#payChips [data-skip="${pick(v0.cands).id}"]`).click(); await wait(5);
+      if (askOpen(page)) await answer(page, true);
+    }
+    else if (act === "cost") setCost(page, pick(["50", "45", "60", "47,5", "20", "100", "0", "55.5"]));
+    else ran = false;
+    if (ran) counts[act] = (counts[act] || 0) + 1;
+    if (askOpen(page)) { fail(name, `step ${step} (${act}): a box stayed open: "${page.$("#askMsg").textContent}"`); await answer(page, false); }
+    const v = pv(page);
+    if (v.inHere + v.owed - v.back !== v.due) fail(name, `step ${step} (${act}): inHere ${v.inHere} + owed ${v.owed} − back ${v.back} ≠ due ${v.due}`);
+    for (const k of ["cost", "people", "calc", "share", "due", "inHere", "inGone", "owed", "back", "paidCount"])
+      if (!Number.isInteger(v[k]) || v[k] < 0) fail(name, `step ${step} (${act}): ${k} = ${v[k]}`);
+    if (!Number.isInteger(v.toPitch) || v.toPitch !== v.cost - v.inHere - v.inGone) fail(name, `step ${step} (${act}): toPitch ${v.toPitch}`);
+    v.rows.concat(v.gone).forEach(r => { const c = r.rec ? r.rec.cents : r.cents; if (c !== undefined && (!Number.isInteger(c) || c < 0)) fail(name, `step ${step}: a record of ${c}`); });
+    if (/NaN|undefined|null/.test(page.$("#tab-pay").textContent)) fail(name, `step ${step} (${act}): "${page.$("#tab-pay").textContent.replace(/\s+/g, " ").slice(0, 200)}"`);
+    if (step % 10 === 9) {                                       // the saved state reopens to the same tab
+      const again = openPage({ now: page.now, seed: stored(page.w), history: [{ tab: "pay" }] }); await wait(10);
+      if (visible(again) !== visible(page)) fail(name, `step ${step}: reopened "${visible(again)}" ≠ "${visible(page)}"`);
+      reportErrors(name, again); again.close(); reopened++;
+    }
+  }
+  check(name, Object.keys(counts).length === 8 && reopened === 30, `not every action ran: ${JSON.stringify(counts)}, reopened ${reopened}`);
+  return page;
+});
+if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ;
 
 console.table(rows);
 if (failures.length) {

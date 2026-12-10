@@ -25,6 +25,7 @@
   --grass:#1E7A44; --grass-2:#23874C; --chalk:rgba(255,255,255,.7);
   --star:#F2C200; --gk:#1B1F1D; --danger:#B3392D; --chip-off:#E2E8DF;
   --star-light:#FFE27A; --on-star:#11231A; --on-star-muted:#3a3a1a;
+  --warn-ink:#8A5A00;
   --display:"Unbounded", "Arial Black", system-ui, sans-serif;
   --body:"Onest", "Segoe UI", Roboto, system-ui, sans-serif;
   color-scheme: light;
@@ -39,6 +40,7 @@
     --grass:#175F38; --grass-2:#1B6A3F; --chalk:rgba(255,255,255,.55);
     --gk:#0A0D0B; --danger:#E0685B; --chip-off:#1A2D22;
     --star-light:#FFE27A; --on-star:#11231A; --on-star-muted:#3a3a1a;
+    --warn-ink:#F2C200;
     color-scheme: dark;
   }
 }
@@ -48,6 +50,7 @@
   --grass:#175F38; --grass-2:#1B6A3F; --chalk:rgba(255,255,255,.55);
   --gk:#0A0D0B; --danger:#E0685B; --chip-off:#1A2D22;
   --star-light:#FFE27A; --on-star:#11231A; --on-star-muted:#3a3a1a;
+  --warn-ink:#F2C200;
   color-scheme: dark;
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -67,7 +70,7 @@ button{cursor:pointer}
 h1{font-family:var(--display);font-weight:700;font-size:19px;margin:0;letter-spacing:-.01em}
 .sub{margin:0;color:var(--muted);font-size:14px}
 .tabs{display:flex;flex-wrap:wrap;background:var(--chip-off);padding:4px;border-radius:12px}
-.tabs button{border:0;background:transparent;padding:8px 18px;min-height:44px;min-width:44px;border-radius:9px;font-weight:600;color:var(--muted)}
+.tabs button{border:0;background:transparent;padding:8px 14px;min-height:44px;min-width:44px;border-radius:9px;font-weight:600;color:var(--muted)}
 .tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 
 /* Panels */
@@ -246,6 +249,7 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 .ask p{margin:0 0 16px;font-size:17px;line-height:1.4}
 .ask-btns{display:flex;gap:10px}
 .ask-btns .btn{flex:1;min-height:48px;font-size:16px}
+.ask-btns.three{flex-direction:column-reverse}   /* three buttons: stacked full width, the main one on top */
 .toast{z-index:70;position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
 /* Banner under the header (all tabs): change due, half-time, update ready, clock */
@@ -288,6 +292,35 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 .ask .tb-note.ok{color:var(--brand);font-weight:600}
 .ask .tb-note.bad{color:var(--danger);font-weight:600}
 
+/* Pay tab: split the pitch cost, mark who has paid */
+.pay-cost{display:flex;flex-direction:column;gap:6px;max-width:200px;margin-top:14px;font-size:14px;color:var(--muted);font-weight:500}
+.pay-sum{margin-top:16px}
+.pay-each{font-family:var(--display);font-weight:700;font-size:26px;line-height:1.2;overflow-wrap:anywhere}
+.pay-line{margin:4px 0 0;font-size:15px;color:var(--muted)}
+.pay-line.ink{color:var(--ink);font-weight:600}
+.pay-progress{margin:14px 0 0;font-weight:600}
+.pay-progress.done{color:var(--brand)}
+.pay-rows{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.payrow{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:7px 12px 7px 8px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:left;-webkit-tap-highlight-color:transparent}
+.payrow .pw{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}   /* name, then the status to its right or under it */
+.payrow .n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--chip-off);color:var(--ink)}
+.payrow .pn{flex:1 1 auto;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.payrow .ps{margin-left:auto;min-width:0;text-align:right;font-size:15px;overflow-wrap:anywhere}
+.payrow .ps b{font-weight:700}
+.payrow[aria-pressed="true"]{background:var(--brand-soft);border-color:transparent;color:var(--muted)}
+.payrow[aria-pressed="true"] .pn{font-weight:500}
+.payrow[aria-pressed="true"] .n{background:var(--brand);color:var(--brand-ink)}
+.payrow .diff{color:var(--warn-ink);font-weight:700}
+.payrow:disabled{opacity:.6;cursor:default}
+.pay-price .btn{margin-top:8px}
+.pay-gone{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px;font-size:14px;color:var(--muted)}
+.pay-gone p{flex:1 1 100%;margin:0}
+.pay-more{margin-top:14px}
+.pay-more .chips{margin-top:10px}
+.pay-more .ghost{margin-top:8px}
+.pay-acts{margin-top:18px}
+.pay-frozen .ghost{margin-top:8px}
+
 /* Phones: smaller header, so the clock and lineups get the space */
 @media (max-width:420px){
   .crest{width:32px;height:32px;font-size:15px}
@@ -296,7 +329,7 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
   .top-in{padding:8px 12px;padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right));gap:8px}
   .wrap,.banner{padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right))}
   .tabs{width:100%}
-  .tabs button{flex:1 1 auto}
+  .tabs button{flex:1 1 auto;padding:8px 10px}
 }
 [hidden]{display:none !important}
 </style>
@@ -315,6 +348,7 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
       <button role="tab" data-tab="match" aria-selected="true">Match</button>
       <button role="tab" data-tab="squad" aria-selected="false">Squad</button>
       <button role="tab" data-tab="live" aria-selected="false" id="liveTab">Live</button>
+      <button role="tab" data-tab="pay" aria-selected="false">Pay</button>
     </nav>
   </div>
   <div id="banner" class="banner" hidden></div>
@@ -496,6 +530,20 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
       <p class="hint" id="lvEmpty" hidden>Make lineups on the Match tab first, then come back here.</p>
     </section>
   </div>
+  <!-- PAY: the cost box is fixed HTML (never rebuilt, so typing keeps the focus); renderPay() fills the rest -->
+  <div id="tab-pay" hidden>
+    <section class="panel">
+      <h2>Pay</h2>
+      <div class="stale pay-frozen" id="payFrozen" hidden><span id="payFrozenText"></span><br><button class="ghost" id="payClearTop" type="button">Clear marks</button></div>
+      <label class="pay-cost" id="payCostWrap">Match cost (€)<input id="payCost" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off"></label>
+      <div id="payPrice"></div>
+      <div class="pay-sum" id="paySum"></div>
+      <div class="pay-rows" id="payRows"></div>
+      <div id="payGone"></div>
+      <div class="pay-more" id="payMore"></div>
+      <div class="actions pay-acts" id="payActs"></div>
+    </section>
+  </div>
 </main>
 
 <div class="toast" id="toast" role="status"></div>
@@ -511,7 +559,7 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 <div class="ask-back" id="askBack" hidden>
   <div class="ask" role="alertdialog" aria-modal="true" aria-labelledby="askMsg">
     <p id="askMsg"></p>
-    <div class="ask-btns"><button class="btn" id="askNo">Cancel</button><button class="btn solid" id="askYes">OK</button></div>
+    <div class="ask-btns" id="askBtns"><button class="btn" id="askNo">Cancel</button><button class="btn" id="askAlt" hidden></button><button class="btn solid" id="askYes">OK</button></div>
   </div>
 </div>
 
@@ -520,7 +568,7 @@ table.rot{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
 "use strict";
 
 /* ---------- Data ---------- */
-const APP_VERSION = "2026.12.2";          // shown in Match settings; bump on every release
+const APP_VERSION = "2026.12.3";          // shown in Match settings; bump on every release
 const POS = ["GK","DEF","MID","FWD"];
 const POS_NAME = {GK:"Goalkeepers",DEF:"Defenders",MID:"Midfielders",FWD:"Forwards"};
 const POS_SHORT = {GK:"GK",DEF:"DEF",MID:"MID",FWD:"FWD"};
@@ -560,7 +608,8 @@ let state = load() || {
   result: null,
   stale: false,
   starters: [],
-  ui: {installDismissed:false}
+  ui: {installDismissed:false},
+  pay: payDefaults()
 };
 if(!Array.isArray(state.starters)) state.starters = [];
 if(!state.settings.mode) state.settings.mode = "auto";
@@ -572,6 +621,34 @@ if(state.settings.sound === undefined) state.settings.sound = true;
 if(!state.ui) state.ui = {installDismissed:false};
 if(!state.ui.lockTest || typeof state.ui.lockTest !== "object") state.ui.lockTest = {};
 if(state.live) state.live = Object.assign(liveDefaults(), state.live);
+state.pay = payRepair(state.pay);                 // Pay tab (spec 03): anything damaged goes back to its default
+
+/* Pay tab data. All money is in whole cents. Function declarations: they run here, before the rest of the script. */
+function payDefaults(){ return {cost:5000, share:null, basis:null, day:null, list:null, skip:{}, paid:{}}; }
+function isPlainObj(o){ return !!o && typeof o === "object" && !Array.isArray(o); }
+function ownKey(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }    // ids like "constructor" are not records
+function payRepair(p){
+  if(!isPlainObj(p)) return payDefaults();
+  const num = n => (typeof n === "number" && Number.isFinite(n)) || typeof n === "string" ? n : "";
+  if(!Number.isInteger(p.cost) || p.cost < 0 || p.cost > 100000) p.cost = 5000;
+  if(!Number.isInteger(p.share) || p.share < 0) p.share = null;
+  // the headcount and cost the share was announced with (only for the wording of the price check)
+  if(!isPlainObj(p.basis) || !Number.isInteger(p.basis.cost) || !Number.isInteger(p.basis.people)) p.basis = null;
+  if(typeof p.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(p.day)) p.day = null;
+  p.list = Array.isArray(p.list) ? p.list.filter(c => isPlainObj(c) && typeof c.id === "string")
+    .map(c => ({id:c.id, name: typeof c.name === "string" ? c.name : "", num: num(c.num)})) : null;
+  if(!isPlainObj(p.skip)) p.skip = {};
+  Object.keys(p.skip).forEach(id => { if(p.skip[id] !== true) delete p.skip[id]; });
+  if(!isPlainObj(p.paid)) p.paid = {};
+  Object.keys(p.paid).forEach(id => {
+    const r = p.paid[id];
+    if(!isPlainObj(r) || !Number.isInteger(r.cents) || r.cents < 0){ delete p.paid[id]; return; }
+    if(typeof r.name !== "string") r.name = "";
+    r.num = num(r.num);
+  });
+  if(!Object.keys(p.paid).length){ p.share = null; p.basis = null; p.day = null; }
+  return p;
+}
 
 function load(){
   try{ const raw = localStorage.getItem(KEY); if(!raw) return null;
@@ -592,7 +669,8 @@ const isIOS = () => /iPhone|iPad|iPod/.test(ua()) || (navigator.platform === "Ma
 const isAndroidChrome = () => /Android/.test(ua()) && /Chrome\//.test(ua()) && !/SamsungBrowser|EdgA|OPR|Firefox|FxiOS/.test(ua());
 const mq = q => { try{ return !!(window.matchMedia && window.matchMedia(q).matches); }catch(e){ return false; } };
 const isStandalone = () => mq("(display-mode: standalone)") || navigator.standalone === true;
-const currentTab = () => ["match","squad","live"].find(t => !$("#tab-"+t).hidden) || "match";
+const TABS = ["match","squad","live","pay"];      // every tab: currentTab(), showTab() and the init history check use this list
+const currentTab = () => TABS.find(t => !$("#tab-"+t).hidden) || "match";
 const hasWebAudio = () => !!(window.AudioContext || window.webkitAudioContext);
 
 /* ---------- Shifts ---------- */
@@ -1300,19 +1378,24 @@ function closeAllOverlays(){             // closed by Back or a tab change: no h
   if(cancelAsk) cancelAsk();
 }
 
-/* In-page confirmation. window.confirm() is silently blocked in some embedded viewers (it returns false), so we never use it. */
-function ask(message, yes){
+/* In-page confirmation. window.confirm() is silently blocked in some embedded viewers (it returns false), so we never use it.
+   ask(message, yes) gives true / false. ask(message, yes, alt) adds a third button (the three stack): true, "alt" or false.
+   Cancel, the backdrop, Back and a tab change always give false. */
+function ask(message, yes, alt){
   if(cancelAsk) cancelAsk();
   return new Promise(resolve=>{
-    const back = $("#askBack");
+    const back = $("#askBack"), altBtn = $("#askAlt");
     $("#askMsg").textContent = message; $("#askYes").textContent = yes || "OK";
+    altBtn.hidden = !alt; altBtn.textContent = alt || "";
+    $("#askBtns").classList.toggle("three", !!alt);
     back.hidden = false; $("#askYes").focus();
-    const finish = v => { back.hidden = true; $("#askYes").onclick = $("#askNo").onclick = back.onclick = null; cancelAsk = null; resolve(v); };
+    const finish = v => { back.hidden = true; $("#askYes").onclick = $("#askNo").onclick = altBtn.onclick = back.onclick = null; cancelAsk = null; resolve(v); };
     const done = v => { finish(v); overlayClosed("ask"); };
     cancelAsk = () => finish(false);
     overlayOpened("ask");
     $("#askYes").onclick = ()=>done(true);
     $("#askNo").onclick = ()=>done(false);
+    if(alt) altBtn.onclick = ()=>done("alt");
     back.onclick = e=>{ if(e.target === back) done(false); };
   });
 }
@@ -1374,7 +1457,8 @@ async function runGenerate(){
   }
 }
 
-function markStale(){ if(state.result){ state.stale = true; } save(); }
+// every attendance, squad and settings change comes through here: the Pay sheet follows Match (unless it is frozen)
+function markStale(){ if(state.result){ state.stale = true; } payFollow(); save(); }
 
 /* ---------- Squad editor ---------- */
 function renderSquad(){
@@ -2307,6 +2391,8 @@ function replan(ev){
   players.forEach(p=>{ p.mins = shifts.reduce((a,x)=>a+(x.on.some(o=>o.id===p.id)?x.len:0),0); if(core.target[p.id]!==undefined) p.target = core.target[p.id]; });
   const text = ev.type==="in" ? `${name} arrived and joins the rotation` : onPitch ? `${name} off (injury), plan redone` : `${name} left the match`;
   state.result = {...r, shifts, players, units: units || r.units, plan: {...r.plan, ...plan}, events: (r.events||[]).concat([{at:B, text}])};
+  if(ev.type==="in") state.present[ev.id] = true;     // a late arrival is here (and pays); the plan already has them, so no markStale()
+  payFollow();
   if(onPitch){ lv.ackAt = Math.min(lv.ackAt, B - 1); lv.alertAt = -1; lv.alertCount = 0; }   // the replacement shows as "Change now", even when B is the shift's start
   lv.touchedAt = Date.now();
   save(); liveKey = ""; closePicker();
@@ -2355,12 +2441,253 @@ $("#lvInjury").onclick = ()=> showPicker("out");
 $("#lvLate").onclick = ()=> showPicker("in");
 $("#lvReset").onclick = async ()=>{ if(await ask("Reset the match clock to 00:00? Plan changes made during the match are kept.", "Reset clock")){ state.live = null; keepAwake(false); audioMatchMode(false); save(); liveKey=""; liveStep(); } };
 
+/* ---------- Pay tab (spec 03): split the pitch cost and mark who has paid ----------
+   Money is in whole cents; the share is rounded up to the next 50 cents. Who pays: everyone marked here on Match
+   (keepers too), minus "Not paying today" (state.pay.skip). The share is fixed at the sheet's first mark (the
+   announced price); a different share is only offered ("Use €5.00"). The sheet belongs to its day: while
+   state.pay.day is today or not set, it follows Match; from the next day it keeps its own list (frozen) until
+   Clear marks. Nothing here calls markStale() or creates state.live. The tab and payText() read only payView(). */
+const pad2 = n => String(n).padStart(2, "0");
+const WEEKDAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+// the local date of a time as "YYYY-MM-DD" (never toISOString(): that is UTC, yesterday in Sofia after midnight)
+function dayOf(ms){ const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
+const today = () => dayOf(Date.now());
+// "2026-12-09" → "Wed 9 Dec" on every phone (no locale)
+function dayText(day){ const [y, m, d] = String(day).split("-").map(Number); return `${WEEKDAYS[new Date(y, m-1, d).getDay()]} ${d} ${MONTHS[m-1]}`; }
+function shareCents(costCents, people){ return people > 0 ? Math.ceil(costCents / (people * 50)) * 50 : 0; }
+function fmtEur(c){ return `€${Math.floor(c/100)}.${pad2(c % 100)}`; }
+function costText(c){ return c % 100 ? `${Math.floor(c/100)}.${pad2(c % 100)}` : String(c/100); }
+// "47,5" / "47.50" / " €50 " → cents, or null. No floats; over €1000 is null, never clamped (a typo "5000" is not €1000).
+function parseEur(text){
+  const m = String(text == null ? "" : text).trim().replace(/[\s€]/g, "").match(/^(\d{1,4})(?:[.,](\d{1,2}))?$/);
+  if(!m) return null;
+  const c = Number(m[1]) * 100 + (m[2] ? Number(m[2]) * (m[2].length === 1 ? 10 : 1) : 0);
+  return c > 100000 ? null : c;
+}
+const peopleText = n => `${n} ${n === 1 ? "person" : "people"}`;
+const livePayList = () => state.squad.filter(p => state.present[p.id]).map(p => ({id:p.id, name:p.name, num:p.num}));
+const payFrozen = () => state.pay.day !== null && state.pay.day < today();
+const payHasRecords = () => Object.keys(state.pay.paid).length > 0;
+// keep the sheet's list in step with Match, unless the sheet is from an earlier day
+function payFollow(){ const P = state.pay; if(!payFrozen()) P.list = P.day ? livePayList() : null; }
+// after a record or skip goes: no records → the share follows the numbers again; an empty sheet has no day
+function payTidy(){
+  const P = state.pay;
+  if(!payHasRecords()){ P.share = null; P.basis = null; if(!Object.keys(P.skip).length) P.day = null; }
+  payFollow();
+}
+// the squad's current name and number while the player is in the squad, the stored ones otherwise
+function payWho(c){ const p = byId(c.id); return p ? {name:p.name, num:p.num} : {name:c.name, num:c.num}; }
+
+// Everything the tab and the chat text show. Always inHere + owed − back = due.
+function payView(){
+  const P = state.pay, frozen = payFrozen();
+  const cands = (frozen ? P.list || [] : livePayList()).map(c => ({id:c.id, ...payWho(c)}));
+  const skipped = cands.filter(c => ownKey(P.skip, c.id)).map(c => ({id:c.id, name:c.name}));
+  const rows = cands.filter(c => !ownKey(P.skip, c.id)).map(c => ({...c, rec: ownKey(P.paid, c.id) ? P.paid[c.id] : null}));
+  const onList = new Set(rows.map(r => r.id));
+  const gone = Object.keys(P.paid).filter(id => !onList.has(id))
+    .map(id => ({id, name: byId(id) ? byId(id).name : P.paid[id].name, cents: P.paid[id].cents}));
+  const people = rows.length, calc = shareCents(P.cost, people), share = P.share !== null ? P.share : calc;
+  let inHere = 0, owed = 0, back = 0, paidCount = 0;
+  rows.forEach(r => {
+    if(!r.rec){ owed += share; return; }
+    paidCount++; inHere += r.rec.cents;
+    if(r.rec.cents < share) owed += share - r.rec.cents; else back += r.rec.cents - share;
+  });
+  const inGone = gone.reduce((a, g) => a + g.cents, 0);
+  return {frozen, day: P.day, cost: P.cost, people, calc, share, announced: P.share !== null, rows, gone, skipped, cands,
+    paidCount, due: share * people, inHere, inGone, owed, back, toPitch: P.cost - inHere - inGone};
+}
+const payAllPaid = v => v.people > 0 && v.paidCount === v.people && !v.owed && !v.back;
+
+// The group-chat text: "Not paid yet" first (chat previews show the first lines); no _ or * (chat formatting).
+function payText(){
+  const v = payView(), f = fmtEur, out = [`Pitch money · ${dayText(v.day || today())}`];
+  const over = v.due - v.cost;
+  out.push(`${f(v.share)} each (${f(v.cost)}, ${peopleText(v.people)}${over > 0 ? `, rounded up: ${f(over)} over` : over < 0 ? `, ${f(-over)} short of the cost` : ""})`);
+  const names = list => list.map(r => r.name).join(", ");
+  const unpaid = v.rows.filter(r => !r.rec), paid = v.rows.filter(r => r.rec);
+  if(v.people && !unpaid.length && !v.owed) out.push("Everyone has paid.");
+  else if(v.share === 0 && !paid.length) out.push("Nothing to pay.");
+  else {
+    if(unpaid.length) out.push(`Not paid yet (${unpaid.length}): ${names(unpaid)}`);
+    if(paid.length) out.push(`Paid (${paid.length}): ${names(paid)}`);
+  }
+  const byAmount = (diff, label) => {          // open top-ups (or money to give back), grouped by amount, in list order
+    const g = new Map();
+    paid.forEach(r => { const d = diff(r); if(d > 0){ if(!g.has(d)) g.set(d, []); g.get(d).push(r); } });
+    g.forEach((list, d) => out.push(`${label} ${f(d)}: ${names(list)}`));
+  };
+  byAmount(r => v.share - r.rec.cents, "Still owe");
+  byAmount(r => r.rec.cents - v.share, "To give back");
+  if(v.gone.length) out.push(`Paid, not on the list: ${v.gone.map(g => `${g.name} ${f(g.cents)}`).join(", ")}`);
+  return out.join("\n");
+}
+
+let payChipsOpen = false;
+// only parts whose HTML changed are rebuilt, so a tap on a row (or the cost box keeping its focus) is never lost
+const putHTML = (el, html) => { if(el._html !== html){ el._html = html; el.innerHTML = html; } };
+function renderPay(){
+  payFollow();                                  // every change that moves the list saves it already (markStale, replan, Pay actions)
+  const v = payView(), P = state.pay, f = fmtEur, empty = !v.cands.length;
+  $("#payFrozen").hidden = !v.frozen;
+  if(v.frozen) $("#payFrozenText").textContent = `Sheet from ${dayText(v.day)}. Attendance changes on Match don't change it.`;
+  $("#payCostWrap").hidden = empty;
+  const inp = $("#payCost");                    // fixed HTML: its value is written only while it isn't being typed in
+  if(inp !== document.activeElement && inp.value !== costText(P.cost)) inp.value = costText(P.cost);
+
+  // price check: the share was announced, and today's numbers give another one
+  let price = "";
+  if(!empty && v.announced && v.people && v.calc !== v.share){
+    const b = P.basis, pc = !!b && b.people !== v.people, cc = !!b && b.cost !== v.cost;
+    const lead = pc && !cc ? `With ${peopleText(v.people)}` : cc && !pc ? `With a cost of ${f(v.cost)}` : `With ${peopleText(v.people)} and ${f(v.cost)}`;
+    price = `<div class="stale pay-price">${lead} it would be ${f(v.calc)} each.<br><button type="button" class="btn" id="payUse">Use ${f(v.calc)}</button></div>`;
+  }
+  putHTML($("#payPrice"), price);
+
+  let sum = "";
+  if(empty) sum = v.frozen ? `<p class="hint">Nobody is on this sheet.</p>`
+    : `<p class="hint">Mark who's here on the Match tab first.</p><button type="button" class="ghost" id="payHere">Who's here</button>`;
+  else {
+    const extra = (v.inGone ? `<p class="pay-line">+ ${f(v.inGone)} from people not on the list</p>` : "")
+      + (v.back ? `<p class="pay-line ink">${f(v.back)} to give back</p>` : "");
+    if(v.cost === 0) sum = `<div class="pay-each">Nothing to pay.</div>` + extra;
+    else if(!v.people) sum = `<p class="pay-line ink">Everyone here is left out of the split.</p>` + extra;
+    else {
+      const pitch = v.toPitch > 0 ? `${f(v.toPitch)} still to collect for the pitch` : v.toPitch < 0 ? `Pitch covered · ${f(-v.toPitch)} over` : "Pitch covered";
+      sum = `<div class="pay-each">${f(v.share)} each</div><p class="pay-line">${peopleText(v.people)} · ${f(v.cost)} match</p>`
+        + `<p class="pay-line ink">${pitch}</p>` + extra
+        + (payAllPaid(v) ? `<p class="pay-progress done">Everyone has paid · ${f(v.inHere)}</p>` : `<p class="pay-progress">Paid ${v.paidCount} of ${v.people} · ${f(v.inHere)} in</p>`);
+    }
+  }
+  putHTML($("#paySum"), sum);
+
+  const zero = v.cost === 0 || v.share === 0;     // no marks at €0.00
+  putHTML($("#payRows"), v.rows.map(r => {
+    let st;
+    if(!r.rec) st = `Not paid · <b>${f(v.share)}</b>`;
+    else if(r.rec.cents === v.share) st = `Paid ${f(r.rec.cents)} ✓`;
+    else if(r.rec.cents < v.share) st = `Paid ${f(r.rec.cents)} · <span class="diff">owes ${f(v.share - r.rec.cents)}</span>`;
+    else st = `Paid ${f(r.rec.cents)} · <span class="diff">${f(r.rec.cents - v.share)} back</span>`;
+    return `<button type="button" class="payrow" data-pay="${esc(r.id)}" aria-pressed="${!!r.rec}"${!r.rec && zero ? " disabled" : ""}><span class="n">${esc(r.num)}</span><span class="pw"><span class="pn">${esc(r.name)}</span><span class="ps">${st}</span></span></button>`;
+  }).join(""));
+
+  putHTML($("#payGone"), v.gone.length ? `<div class="pay-gone"><p>Paid, not on the list:</p>${
+    v.gone.map(g => `<button type="button" class="ghost" data-gone="${esc(g.id)}">${esc(g.name)} ${f(g.cents)}</button>`).join("")}</div>` : "");
+
+  let more = "";
+  if(!empty){
+    if(v.skipped.length) more += `<p class="hint">Not paying: ${v.skipped.map(s => esc(s.name)).join(", ")}</p>`;
+    more += `<button type="button" class="ghost" id="payWho" aria-expanded="${payChipsOpen}">Change who pays</button>`;
+    if(payChipsOpen) more += `<p class="hint">Tap someone to leave them out of the split. Attendance and lineups don't change.</p><div class="chips" id="payChips">${
+      v.cands.map(c => `<button type="button" class="chip" data-skip="${esc(c.id)}" aria-pressed="${!ownKey(P.skip, c.id)}"><span class="n">${esc(c.num)}</span>${esc(c.name)}</button>`).join("")}</div>`;
+    if(!v.frozen) more += `<div><button type="button" class="ghost" id="payToMatch">Wrong list? Change who's here on Match</button></div>`;
+  }
+  putHTML($("#payMore"), more);
+
+  const canCopy = v.rows.length > 0, sheet = payHasRecords() || Object.keys(P.skip).length > 0;
+  putHTML($("#payActs"), `<button type="button" class="btn${payAllPaid(v) ? " solid" : ""}" id="payCopy"${canCopy ? "" : " disabled"}>Copy for group chat</button>`
+    + (navigator.share ? `<button type="button" class="btn" id="payShare"${canCopy ? "" : " disabled"}>Share</button>` : "")
+    + (sheet && !v.frozen ? `<button type="button" class="ghost" id="payClear">Clear marks</button>` : ""));   // a frozen sheet has it in its box
+}
+
+// Tap a row: not paid → paid at the share (no question: the frequent tap); paid → asks
+async function payTap(id){
+  payFollow();
+  const P = state.pay, v = payView(), r = v.rows.find(x => x.id === id);
+  if(!r) return;
+  const put = cents => { P.paid[id] = {cents, name: r.name, num: r.num, at: Date.now()}; };
+  if(!r.rec){
+    if(v.cost === 0 || v.share === 0) return;
+    if(P.share === null){ P.share = v.calc; P.basis = {cost: v.cost, people: v.people}; }    // the first mark announces the share
+    if(!P.day) P.day = today();
+    put(P.share);
+  } else if(r.rec.cents === v.share){
+    if(!(await ask(`Mark ${r.name} as not paid?`, "Not paid"))) return;
+    delete P.paid[id];
+  } else {
+    const d = Math.abs(v.share - r.rec.cents);
+    const a = await ask(`${r.name} paid ${fmtEur(r.rec.cents)}. The share is now ${fmtEur(v.share)}.`,
+      r.rec.cents < v.share ? `Paid the extra ${fmtEur(d)}` : `Gave ${fmtEur(d)} back`, "Not paid at all");
+    if(a === true) put(v.share);
+    else if(a === "alt") delete P.paid[id];
+    else return;
+  }
+  payTidy(); save(); renderPay();
+}
+async function payGoneTap(id){
+  const g = payView().gone.find(x => x.id === id); if(!g) return;
+  if(!(await ask(`Remove ${g.name}'s ${fmtEur(g.cents)} from the sheet?`, "Remove"))) return;
+  delete state.pay.paid[id]; payTidy(); save(); renderPay();
+}
+async function paySkipTap(id){
+  const P = state.pay, c = payView().cands.find(x => x.id === id); if(!c) return;
+  if(ownKey(P.skip, id)) delete P.skip[id];
+  else {
+    if(ownKey(P.paid, id) && !(await ask(`${c.name} has paid ${fmtEur(P.paid[id].cents)}. Leave them out of the split anyway? Their payment stays on the sheet.`, "Leave out"))) return;
+    P.skip[id] = true;
+  }
+  payTidy(); save(); renderPay();
+}
+async function payUse(){
+  const v = payView();
+  if(!v.announced || !v.people || v.calc === v.share) return;
+  const groups = new Map();                     // who paid another amount than the new share, by amount
+  v.rows.forEach(r => { if(r.rec && r.rec.cents !== v.calc) groups.set(r.rec.cents, (groups.get(r.rec.cents) || 0) + 1); });
+  const parts = [...groups].map(([c, n]) => c < v.calc ? `${n} who paid ${fmtEur(c)} then ${n === 1 ? "owes" : "owe"} ${fmtEur(v.calc - c)}`
+    : `${n} who paid ${fmtEur(c)} ${n === 1 ? "is" : "are"} owed ${fmtEur(c - v.calc)} back`);
+  if(!(await ask(`Change the share to ${fmtEur(v.calc)} for everyone?${parts.length ? " " + parts.join("; ") + "." : ""}`, `Use ${fmtEur(v.calc)}`))) return;
+  state.pay.share = v.calc; state.pay.basis = {cost: v.cost, people: v.people};
+  save(); renderPay();
+}
+async function payClear(){
+  const P = state.pay;
+  if(!(await ask(`Clear ${payFrozen() ? `the sheet from ${dayText(P.day)}` : "the payment sheet"}? The cost stays ${fmtEur(P.cost)}.`, "Clear marks"))) return;
+  Object.assign(P, {paid:{}, skip:{}, day:null, share:null, basis:null, list:null});
+  save(); renderPay();
+}
+function payCopy(){ copyOut(payText(), "Copied. Paste it in the group chat."); }
+function payShare(){
+  try{ navigator.share({title:"Pitch money", text: payText()}).catch(err => { if(!(err && err.name === "AbortError")) payCopy(); }); }
+  catch(e){ payCopy(); }
+}
+// The cost box: "input" saves a valid amount and redraws (not the box); "change" (blur, Enter) only tidies the box,
+// so a tap on a row that blurred it still arrives.
+$("#payCost").addEventListener("input", e => {
+  const c = parseEur(e.target.value);
+  if(c === null || c === state.pay.cost) return;   // "47," or "" while typing: the shares stay on the saved cost
+  state.pay.cost = c; save(); renderPay();
+});
+$("#payCost").addEventListener("change", e => {
+  const c = parseEur(e.target.value);
+  if(c === null){ e.target.value = costText(state.pay.cost); toast(`Not an amount. Kept ${fmtEur(state.pay.cost)}.`); return; }
+  e.target.value = costText(c);
+  if(c !== state.pay.cost){ state.pay.cost = c; save(); renderPay(); }   // only when no input event came first
+});
+$("#payCost").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); e.target.blur(); } });
+$("#payCost").addEventListener("focus", e => { try{ e.target.select(); }catch(err){} });   // typing replaces "50"
+$("#tab-pay").addEventListener("click", e => {
+  const b = e.target.closest("button"); if(!b || b.disabled) return;
+  if(b.dataset.pay !== undefined) payTap(b.dataset.pay);
+  else if(b.dataset.gone !== undefined) payGoneTap(b.dataset.gone);
+  else if(b.dataset.skip !== undefined) paySkipTap(b.dataset.skip);
+  else if(b.id === "payWho"){ payChipsOpen = !payChipsOpen; renderPay(); }
+  else if(b.id === "payToMatch" || b.id === "payHere") goTab("match");
+  else if(b.id === "payUse") payUse();
+  else if(b.id === "payCopy") payCopy();
+  else if(b.id === "payShare") payShare();
+  else if(b.id === "payClear" || b.id === "payClearTop") payClear();
+});
+
 /* ---------- Tabs and the back button ---------- */
 function showTab(t){
+  if(!TABS.includes(t)) t = "match";
   document.querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-selected", String(x.dataset.tab===t)));
-  $("#tab-match").hidden = t!=="match"; $("#tab-squad").hidden = t!=="squad"; $("#tab-live").hidden = t!=="live";
+  TABS.forEach(x => { $("#tab-"+x).hidden = x !== t; });
   $("#lvPick").hidden = true;
-  if(t==="squad") renderSquad(); else if(t==="live"){ liveKey=""; renderLive(); renderLiveStatus(); } else { renderMatch(); }
+  if(t==="squad") renderSquad(); else if(t==="live"){ liveKey=""; renderLive(); renderLiveStatus(); } else if(t==="pay") renderPay(); else { renderMatch(); }
   renderBanner();
   try{ window.scrollTo(0,0); }catch(e){}
 }
@@ -2455,6 +2782,7 @@ document.addEventListener("visibilitychange", ()=>{
   ltSeen();
   if(document.hidden) return;
   settleOldMatch();
+  if(currentTab() === "pay") renderPay();                           // left open on Pay overnight: the sheet may be frozen now
   const lv = state.live;
   if(wantAwake(lv)) keepAwake(true);                                // the browser drops the lock while hidden
   if(lv && (lv.running || pauseBeepPending(lv)) && soundOn() && actx && actx.state !== "running"){ try{ actx.resume(); }catch(e){} }   // may need a tap: onGesture covers it
@@ -2471,7 +2799,7 @@ renderSettings(); renderSoundControls(); renderInstallHint(); renderLockTest();
   const midMatch = inMatch(), lv0 = state.live;
   // A reload (or a phone restoring a discarded tab) keeps the history: reuse our entries instead of adding more.
   let h0 = null; try{ h0 = history.state; }catch(e){}
-  const ours = !!(h0 && ["match","squad","live"].includes(h0.tab));
+  const ours = !!(h0 && TABS.includes(h0.tab));
   try{
     if(ours && h0.modal){                     // a box was open: step back off its entry, then land on the right tab
       showTab(h0.tab); swallowPop++; pendingTab = midMatch ? "live" : h0.tab; history.back();
@@ -2488,6 +2816,7 @@ renderSettings(); renderSoundControls(); renderInstallHint(); renderLockTest();
 liveStep();
 setInterval(liveStep, 500);
 registerWorker();
+window.rotaPay = {shareCents, parseEur, fmtEur, costText, dayOf, dayText, payView, payText};   // the only test hook: pure helpers, no state writes
 })();
 </script>
 </body>

@@ -5,14 +5,14 @@ Used by the coach on a phone, pitch-side. Player names are Bulgarian; the interf
 Hosted on GitHub Pages at **https://simosley.github.io/rotation-fantasy/** (repo `Simosley/rotation-fantasy`, branch `main`, root folder). Installable, works offline.
 
 ## Files
-- `index.html`: the whole app (HTML, CSS and JavaScript in one file). No framework, no build step, no libraries.
+- `index.html`: the whole app (HTML, CSS and JavaScript in one file). No framework, no build step, no libraries. Four tabs: Match, Squad, Live and Pay (split the pitch cost and mark who has paid, spec 03; `renderPay()`, `payView()`, `state.pay`).
 - `sw.js`: service worker (offline copy). `manifest.webmanifest`: install details.
 - `icons/`: app icons, drawn by `tools/make-icons.py` (`python tools/make-icons.py`, needs Pillow).
 - `fonts/`: Onest and Unbounded woff2 (Latin + Cyrillic) with `OFL.txt`. No Google Fonts or any other website.
 - `.nojekyll` (GitHub Pages serves files as they are), `.gitattributes` (LF line endings).
-- `tests/check.mjs`: automated check of the planner, the team's rules, live re-planning, alerts, resume, back button, Backup/Restore, the Reload tap, the locked-screen sound test, and the offline file list.
+- `tests/check.mjs`: automated check of the planner, the team's rules, live re-planning, alerts, resume, back button, Backup/Restore, the Reload tap, the locked-screen sound test, the Pay tab, and the offline file list.
 - `tests/sw.mjs`: `sw.js` run in Node's `vm` with fake caches, fetch, clients and timers (install, activate, messages, the page check and its time limit, `"dropChecks"`, other files). Part of `npm test`.
-- `tests/phone.mjs`: layout check in real headless Chrome at 320 × 568, 320/375/412 px, 375 px dark mode and 568 × 320 landscape (the lock-test block included), then the update part: the real update flow on a temp copy of the app (not part of `npm test`).
+- `tests/phone.mjs`: layout check in real headless Chrome at 320 × 568, 320/375/412 px, 375 px dark mode and 568 × 320 landscape (the lock-test block and the Pay tab included), then the update part: the real update flow on a temp copy of the app (not part of `npm test`).
 - `PROJECT_NOTES.md`: team rules, squad, research, past fixes and the to-do list. Read it before planning a feature.
 
 ## Commands
@@ -31,10 +31,14 @@ Hosted on GitHub Pages at **https://simosley.github.io/rotation-fantasy/** (repo
 - More players never play less than Normal ones; Less players never more.
 
 ## Conventions
-- Never use `window.confirm`, `alert` or `prompt`: the claude.ai viewer blocks them silently. Use the in-page `ask(message, okLabel)` dialog.
+- Never use `window.confirm`, `alert` or `prompt`: the claude.ai viewer blocks them silently. Use the in-page `ask(message, yes, alt)` dialog: with two arguments it resolves `true`/`false` (two buttons side by side); a third argument adds a button (`#askAlt`, the three stack) and it resolves `true`, `"alt"` or `false`. Cancel, the backdrop, Back and a tab change always give `false`.
 - Never change the storage key `sixaside-rotation-v2` or the hosting address `https://simosley.github.io/rotation-fantasy/`: it wipes everyone's saved squad. Add new state fields with defaults in the migration lines right after `let state = load() || {…}` (new `state.live` fields go in `liveDefaults()`).
 - A new setting needs four edits: the state defaults, the migration lines, the settings change handler (it rebuilds `state.settings` through `normalizeSettings()`, so a missing field gets dropped; add it there too, Restore uses it), and `renderSettings()`. A setting that must not mark the plan out of date (like Sound alerts) gets its own listener instead of the shared selector list, and the shared handler copies its current value.
 - Colours are CSS variables on `:root`, defined in all three `:root` blocks (light, and both dark-mode blocks).
+- Money (Pay tab) is in whole cents, never floats: `parseEur()` builds cents from the regex groups, `fmtEur()` shows them. Shares are rounded up to the next 50 cents (`shareCents()`).
+- Dates: `dayOf(Date.now())` (local `YYYY-MM-DD`) and `dayText()` (fixed English names). Never `new Date()` without an argument (the check's fake clock only replaces `Date.now`), `toISOString()` (UTC: yesterday in Sofia after midnight) or `toLocaleDateString()`.
+- `window.rotaPay` (the Pay tab's pure helpers: `shareCents`, `parseEur`, `fmtEur`, `costText`, `dayOf`, `dayText`, `payView`, `payText`) is the only thing the script puts on `window`, for the tests. Nothing that changes state goes on it.
+- The Pay tab never calls `markStale()` and never creates `state.live`. `markStale()` calls `payFollow()`, so the payment sheet follows Match on every attendance and squad change (unless the sheet is from an earlier day: frozen). A new tab goes in `TABS` (used by `currentTab()`, `showTab()` and the init history check) and in the `tab()` helper of `check.mjs`.
 - All paths are relative (`./sw.js`, `icons/…`), because the app lives under `/rotation-fantasy/`.
 - Bump `APP_VERSION` in `index.html` on every release (shown in Match settings).
 - Phone first: check at 320 px wide; inputs and selects 16 px or larger; tap targets at least 44 px.
@@ -52,10 +56,10 @@ Hosted on GitHub Pages at **https://simosley.github.io/rotation-fantasy/** (repo
 ## Sound, alerts and the back button
 - Sound only starts after a tap (Kick off/Resume, Test sound, any tap while the clock runs, or a tap at a half-/full-time pause whose beeps haven't played: `pauseBeepPending()`). A beep that couldn't play is not counted: `delivered()` decides, and `liveStep()` retries on the next tick.
 - With Sound alerts Off the app never takes the phone's audio (no `"playback"` session, no AudioContext), except for Test sound and the locked-screen test. Check `soundOn()` before `audioMatchMode(true)` / `audioUnlock()`.
-- The locked-screen sound test (Match settings, Tests A, B, C) is an experiment for spec 03; the match alerts don't use it. It stays out of matches: its buttons are disabled while `inMatch()`, and Kick off (`setRunning(true)`), +1', a re-plan or Done end a running test. While it runs, or while Test A's sound unlock is pending (`ltStarting`), `audioMatchMode(false)` is ignored (first line of `audioMatchMode`), so Test sound, Sound alerts Off, Make lineups, Reset clock, full time and `settleOldMatch()` can't give the audio back in the middle of it; its own end clears `lockTest` first. It has no timer of its own: `lockTestStep()` runs at the top of `liveStep()`. Late sound never plays: on return (and after a step gap over 3 s; for Test A on every step) the audio clock / track position is compared with the wall clock and cut. `beep()` and the test share `schedulePattern()`; `beep()`'s times, pitches and gains are pinned in `check.mjs` ("beep patterns (pinned)").
+- The locked-screen sound test (Match settings, Tests A, B, C) is an experiment for spec 04 (real alerts with the phone locked; "spec 03" in the files under `specs/02-…` means that work); the match alerts don't use it. It stays out of matches: its buttons are disabled while `inMatch()`, and Kick off (`setRunning(true)`), +1', a re-plan or Done end a running test. While it runs, or while Test A's sound unlock is pending (`ltStarting`), `audioMatchMode(false)` is ignored (first line of `audioMatchMode`), so Test sound, Sound alerts Off, Make lineups, Reset clock, full time and `settleOldMatch()` can't give the audio back in the middle of it; its own end clears `lockTest` first. It has no timer of its own: `lockTestStep()` runs at the top of `liveStep()`. Late sound never plays: on return (and after a step gap over 3 s; for Test A on every step) the audio clock / track position is compared with the wall clock and cut. `beep()` and the test share `schedulePattern()`; `beep()`'s times, pitches and gains are pinned in `check.mjs` ("beep patterns (pinned)").
 - The screen is kept awake while the clock runs and through the half-time break (`wantAwake()`); released on Pause and at full time.
 - `liveStep()` runs every 500 ms on every tab (clock, half/full-time pause, alerts, banner). Alert fields in `state.live` are shift start minutes (`ackAt`, `alertAt`, `warnedAt`), so they survive re-plans. `ackAt = 9999` marks a match settled after 3 hours (`settleOldMatch()`, at page load and whenever the page becomes visible). Only `setRunning()`, `adjustClock()`, `replan()` and Done create `state.live`.
-- History is bounded: Match is the base entry; Squad/Live are one entry above it (switching between them replaces); an open dialog, picker or text box adds one more. Use `goTab()` to change tabs and `overlayOpened()/overlayClosed()` for anything that should close on Back. A reload keeps the history, so init reuses the entry it finds in `history.state` instead of adding one.
+- History is bounded: Match is the base entry; Squad/Live/Pay are one entry above it (switching between them replaces); an open dialog, picker or text box adds one more. Use `goTab()` to change tabs and `overlayOpened()/overlayClosed()` for anything that should close on Back. A reload keeps the history, so init reuses the entry it finds in `history.state` instead of adding one.
 
 ## Gotchas
 - `generateCore()` serves both "Make lineups" and live re-planning (`replan()`): a scoring change in `evaluate()` affects both.

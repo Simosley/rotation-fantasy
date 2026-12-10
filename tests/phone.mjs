@@ -7,7 +7,10 @@
 // scrolling, every button/select/input/summary at least 44 × 44 px, inputs at 16 px or more, the Done
 // button of "Change now" on screen without scrolling (portrait), no console errors, the service worker's
 // scope, and that nothing is loaded from another website. Also the locked-screen test block in Match settings
-// (idle, Test A running, a result line). Screenshots go to tests/screens/.
+// (idle, Test A running, a result line), and the Pay tab (spec 03): the four tabs on one row, three rows marked,
+// one of them unticked on Match, the new share used (two rows owe), no row text cut off, the three-button box,
+// a cost typed and a row tapped straight away, Pay with the clock banner and at 150% text.
+// Screenshots go to tests/screens/.
 //
 // Then the update part (spec 02, section 3), at 375 × 667: it never touches the repository. It copies the app
 // (index.html, sw.js, manifest, icons, fonts) to a temp folder (APP_DIR=<folder> copies another folder instead,
@@ -189,6 +192,43 @@ for (const vp of PARTS.includes("layout") ? VIEWPORTS : []) {
   await page.fill("#tbText", "hello");
   await check("Restore box", "3-restore", false);
   await page.click("#tbCancel");
+  // Pay (spec 03), reached by taps: mark three rows, untick one of them on Match, Use the new share (two rows owe)
+  await page.click('[data-tab="pay"]');
+  const tops = await page.evaluate(() => [...document.querySelectorAll(".tabs [data-tab]")].map(b => Math.round(b.getBoundingClientRect().top)));
+  if (tops.length !== 4 || new Set(tops).size !== 1) problems.push(`${tag} Pay: the four tabs aren't on one row (tops ${tops.join(", ")})`);
+  const payCut = () => page.evaluate(() => [...document.querySelectorAll("#tab-pay .payrow, #tab-pay .payrow span:not(.diff), #tab-pay p, #tab-pay .pay-each, #tab-pay button, #tab-pay .stale")]
+    .filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => `${e.className || e.tagName} "${e.textContent.trim().slice(0, 30)}"`));
+  try {
+    for (const id of ["p3", "p10", "p8"]) await page.tap(`[data-pay="${id}"]`);
+    await page.click('[data-tab="match"]');
+    await page.click('[data-att="p8"]');
+    await page.click('[data-tab="pay"]');
+    await page.click("#payUse");
+    await page.waitForFunction(() => !document.querySelector("#askBack").hidden, null, { timeout: 2000 });
+    await page.click("#askYes");
+    const owe = await page.evaluate(() => [...document.querySelectorAll("#payRows .payrow")].filter(b => /owes €/.test(b.textContent)).length);
+    if (owe !== 2) problems.push(`${tag} Pay: ${owe} rows owe after Use, expected 2`);
+    (await payCut()).forEach(w => problems.push(`${tag} Pay: text cut off: ${w}`));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await check("Pay", "8-pay");
+    // the three-button box (a row that owes)
+    await page.tap('[data-pay="p3"]');
+    await page.waitForFunction(() => !document.querySelector("#askAlt").hidden, null, { timeout: 2000 });
+    const btns = await page.evaluate(() => ["#askYes", "#askAlt", "#askNo"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width)]; }));
+    if (new Set(btns.map(b => b[0])).size !== 3) problems.push(`${tag} Pay: the three-button box isn't stacked (${JSON.stringify(btns)})`);
+    await check("Pay three-button box", "8b-pay-ask", false);
+    await page.click("#askNo");
+    // type a cost, then tap a row straight away (the tap that leaves the box must still mark the row)
+    await page.fill("#payCost", "60");
+    await page.tap('[data-pay="p4"]');
+    await page.waitForTimeout(300);
+    const st = await page.evaluate(() => ({ pressed: document.querySelector('[data-pay="p4"]').getAttribute("aria-pressed"), cost: document.querySelector("#payCost").value }));
+    if (st.pressed !== "true") problems.push(`${tag} Pay: a row tapped straight after typing a cost wasn't marked (cost box "${st.cost}")`);
+    if (st.cost !== "60") problems.push(`${tag} Pay: the cost box shows "${st.cost}" after leaving it, expected "60"`);
+    (await payCut()).forEach(w => problems.push(`${tag} Pay (cost 60): text cut off: ${w}`));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await check("Pay after a cost change", "8c-pay-cost");
+  } catch (e) { problems.push(`${tag} Pay: ${e.message.split("\n")[0]}`); }
   // Live, clock running, then a change due
   await page.click('[data-tab="live"]');
   await page.click("#lvGo");
@@ -209,14 +249,21 @@ for (const vp of PARTS.includes("layout") ? VIEWPORTS : []) {
   await page.waitForTimeout(600);
   await page.evaluate(() => window.scrollTo(0, 0));
   await check("Match with banner", "6-banner", false);
+  await page.click('[data-tab="pay"]');
+  await page.waitForTimeout(600);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await check("Pay with banner", "9-pay-banner", false);
   // 150% text size: tabs and clock buttons wrap instead of overflowing
   await page.addStyleTag({ content: "body,button,select,input,textarea,.ghost,.btn,.tabs button,.lv-adj,.lv-go{font-size:24px !important}" });
   await page.click('[data-tab="live"]');
   await check("Live at 150% text", "7-live-150");
+  await page.click('[data-tab="pay"]');
+  (await payCut()).forEach(w => problems.push(`${tag} Pay at 150% text: text cut off: ${w}`));
+  await check("Pay at 150% text", "10-pay-150");
 
   errors.forEach(e => problems.push(`${tag}: console error: ${e}`));
   [...new Set(outside)].forEach(u => problems.push(`${tag}: request to another website: ${u}`));
-  console.log(`${tag}${vp.dark ? " (dark)" : ""}: checked Match, locked-screen test (idle, running, result), Squad, Restore box, Live, Change now, banner, 150% text; service worker scope ${scope}`);
+  console.log(`${tag}${vp.dark ? " (dark)" : ""}: checked Match, locked-screen test (idle, running, result), Squad, Restore box, Pay (marked, owing, three-button box, cost then tap), Live, Change now, banner (Match and Pay), 150% text (Live and Pay); service worker scope ${scope}`);
   await ctx.close();
 }
 
